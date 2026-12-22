@@ -15,7 +15,7 @@ stop() { echo; echo "STOPPED: $*"; exit 1; }
 . /etc/os-release 2>/dev/null || true
 free_mb=$(awk '/MemAvailable/{print int($2/1024)}' /proc/meminfo)
 disk_mb=$(df -Pm /var/lib | awk 'NR==2{print $4}')
-used() { ss -Hltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; }
+used() { (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null || ss -Hltn 2>/dev/null | awk '{print $4}' | grep -qE "[:.]$1\$"; }
 say "This server"
 echo "System:       ${PRETTY_NAME:-unknown}, $(uname -m)"
 echo "Free memory:  ${free_mb} MB      Free disk: ${disk_mb} MB"
