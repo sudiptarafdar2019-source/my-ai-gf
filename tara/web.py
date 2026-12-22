@@ -1,10 +1,16 @@
 """The web app and the small API for n8n."""
-import asyncio, hashlib, hmac, logging, re, secrets, ssl, time
+import hashlib, hmac, re, secrets, ssl, time
+from datetime import datetime, timedelta, timezone
+from ipaddress import ip_address
 from aiohttp import web
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
+from cryptography.x509.oid import NameOID
 from .config import ROOT, Settings, clock
 from .heart import STAGES
 
-log = logging.getLogger("tara")
 DAY = 86400
 PUBLIC = {"/": "index.html", "/app.js": "app.js", "/style.css": "style.css", "/sw.js": "sw.js", "/manifest.json": "manifest.json", "/icon.png": "icon.png"}
 SAFE = {"X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "no-referrer", "Cache-Control": "no-cache",
@@ -156,17 +162,19 @@ class Web:
         return web.json_response({"ok": True})
 
 
-async def make_cert():
+def make_cert():
     """A private certificate for https://IP:8443, used when there is no public https address."""
     crt, key = Settings.data / "https.crt", Settings.data / "https.key"
-    if not crt.exists():
+    if not (crt.exists() and key.exists()):
         host = re.sub(r"^https?://|[:/].*$", "", Settings.public_url) or "localhost"
-        name = f"IP:{host}" if re.fullmatch(r"[\d.]+", host) else f"DNS:{host}"
-        p = await asyncio.create_subprocess_exec("openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "800", "-subj", "/CN=Tara",
-                                                 "-addext", f"subjectAltName={name}", "-keyout", str(key), "-out", str(crt), stderr=asyncio.subprocess.DEVNULL)
-        if await p.wait():
-            return None
-        key.chmod(0o600)
+        name = x509.IPAddress(ip_address(host)) if re.fullmatch(r"[\d.]+", host) else x509.DNSName(host)
+        k, me, now = ec.generate_private_key(ec.SECP256R1()), x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "Tara")]), datetime.now(timezone.utc)
+        c = (x509.CertificateBuilder().subject_name(me).issuer_name(me).public_key(k.public_key()).serial_number(x509.random_serial_number())
+             .not_valid_before(now - timedelta(days=1)).not_valid_after(now + timedelta(days=820))
+             .add_extension(x509.SubjectAlternativeName([name]), False).sign(k, hashes.SHA256()))
+        key.touch(0o600)
+        key.write_bytes(k.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption()))
+        crt.write_bytes(c.public_bytes(Encoding.PEM))
     ctx = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
     ctx.load_cert_chain(crt, key)
     return ctx
@@ -176,7 +184,5 @@ async def serve(engine, hub, port=8080, tls_port=8443):
     runner = web.AppRunner(Web(engine, hub).app, access_log=None)
     await runner.setup()
     await web.TCPSite(runner, "0.0.0.0", port).start()
-    ctx = await make_cert()
-    if ctx:
-        await web.TCPSite(runner, "0.0.0.0", tls_port, ssl_context=ctx).start()
+    await web.TCPSite(runner, "0.0.0.0", tls_port, ssl_context=make_cert()).start()
     return runner

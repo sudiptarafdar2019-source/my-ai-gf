@@ -27,7 +27,7 @@ if [ "${1:-}" = --check ]; then echo; echo "Nothing was changed. This is safe to
 [ "$free_mb" -ge 400 ] || stop "less than 400 MB of memory is free, so Tara could slow n8n down. Nothing was changed."
 [ "$disk_mb" -ge 2500 ] || stop "Tara needs about 2.5 GB of free disk. Nothing was changed."
 docker info >/dev/null 2>&1 || stop "Docker isn't running here. Install or start it first: https://docs.docker.com/engine/install/  Nothing was changed."
-if docker inspect tara >/dev/null 2>&1 && [ ! -d "$DIR" ]; then stop "another container is already called 'tara'. Nothing was changed."; fi
+if docker inspect --type container tara >/dev/null 2>&1 && [ ! -d "$DIR" ]; then stop "another container is already called 'tara'. Nothing was changed."; fi
 for tool in git curl; do
   command -v $tool >/dev/null && continue
   say "Installing $tool"

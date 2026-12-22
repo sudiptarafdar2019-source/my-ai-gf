@@ -159,3 +159,11 @@ def test_n8n_workflows_are_valid():
     for f in (ROOT / "n8n").glob("*.json"):
         w = json.loads(f.read_text()); names = {n["name"] for n in w["nodes"]}
         assert set(w["connections"]) <= names and all(t["node"] in names for c in w["connections"].values() for o in c["main"] for t in o)
+
+
+def test_voice_note_encoding():
+    import io, wave
+    from tara.voice import ffmpeg
+    f = io.BytesIO(); w = wave.open(f, "wb"); w.setnchannels(1); w.setsampwidth(2); w.setframerate(24000); w.writeframes(b"\0\1" * 12000); w.close()
+    ogg = asyncio.run(ffmpeg(f.getvalue(), "-c:a", "libopus", "-b:a", "32k", "-ac", "1", "-f", "ogg"))
+    assert ogg[:4] == b"OggS" and b"OpusHead" in ogg[:100]

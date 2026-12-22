@@ -1,11 +1,12 @@
 """Voice notes through Sarvam (optional: only active when SARVAM_API_KEY is set)."""
 import asyncio, base64
 import httpx
+from imageio_ffmpeg import get_ffmpeg_exe
 from .config import Settings
 
 
 async def ffmpeg(data, *args):
-    p = await asyncio.create_subprocess_exec("ffmpeg", "-loglevel", "error", "-i", "pipe:0", *args, "pipe:1",
+    p = await asyncio.create_subprocess_exec(get_ffmpeg_exe(), "-loglevel", "error", "-i", "pipe:0", *args, "pipe:1",
                                              stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
     out, err = await p.communicate(data)
     if p.returncode:
