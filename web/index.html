@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>Tara</title>
+<meta name="theme-color" content="#1d3a36">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Tara">
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+<main id="login" hidden>
+  <form>
+    <img src="/icon.png" alt="" width="88" height="88">
+    <h1>Tara</h1>
+    <label for="password">Password</label>
+    <input id="password" type="password" autocomplete="current-password" required>
+    <button>Open</button>
+    <p id="login-error" role="alert"></p>
+  </form>
+</main>
+
+<main id="chat" hidden>
+  <header>
+    <button id="who" aria-label="About Tara">
+      <img src="/icon.png" alt="" width="40" height="40">
+      <span><b>Tara</b><small id="state"></small></span>
+    </button>
+    <button id="alerts" hidden>Turn on alerts</button>
+  </header>
+  <div id="list" role="log" aria-live="polite"></div>
+  <form id="compose">
+    <textarea id="text" rows="1" placeholder="Message" aria-label="Message" maxlength="4000"></textarea>
+    <button aria-label="Send">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M3 20.5 21.5 12 3 3.5v6.6L15 12 3 13.9z" fill="currentColor"/></svg>
+    </button>
+  </form>
+</main>
+
+<dialog id="about">
+  <img src="/icon.png" alt="" width="96" height="96">
+  <h2>Tara Negi</h2>
+  <p>24, Sanjauli, Shimla. Runs a small bookshop-café near Lakkar Bazaar.</p>
+  <p class="quiet">Tara is an AI character. Everything you both write stays on your own server, apart from what the AI service needs to answer.</p>
+  <dl id="feelings" hidden></dl>
+  <div class="actions">
+    <button id="show-feelings">Show how she feels</button>
+    <button id="pause">Pause Tara</button>
+    <button id="logout">Sign out</button>
+    <button id="close" class="main">Back to chat</button>
+  </div>
+</dialog>
+<script src="/app.js"></script>
+</body>
+</html>

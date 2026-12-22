@@ -1,0 +1,79 @@
+#!/bin/bash
+# The "tara" command. It only ever touches the containers "tara" and "tara-web".
+set -uo pipefail
+DIR=$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)
+WEB=direct HOST= PORT=8443 LOCAL=8088
+[ -f "$DIR/server.conf" ] && . "$DIR/server.conf"
+IMAGE=${TARA_IMAGE:-tara:current}
+LIMITS=(--memory 512m --cpus 0.75 --cap-drop ALL --security-opt no-new-privileges -v "$DIR/data:/app/data:Z")
+
+[ "$(id -u)" = 0 ] || { echo "Please run it as root:  sudo tara ${1:-}"; exit 1; }
+
+tty_in() { if { : </dev/tty; } 2>/dev/null; then echo /dev/tty; else echo /dev/null; fi; }
+ask() { local t; t=$(tty_in); if [ "$t" = /dev/tty ]; then docker run --rm -it "${LIMITS[@]}" "$IMAGE" python -m tara "$@" </dev/tty; else docker run --rm "${LIMITS[@]}" "$IMAGE" python -m tara "$@" </dev/null; fi; }
+once() { docker run --rm "${LIMITS[@]}" "$IMAGE" python -m tara "$@"; }
+gateway() { docker network inspect bridge -f '{{range .IPAM.Config}}{{.Gateway}} {{end}}' 2>/dev/null | tr ' ' '\n' | grep -m1 '\.' || echo 172.17.0.1; }
+n8n() { docker ps --format '{{.ID}} {{.Image}}' | awk '$2 ~ /n8n/ && $2 !~ /runner/ {print $1; exit}'; }
+n8n_net() { docker inspect "$1" -f '{{range $k,$v := .NetworkSettings.Networks}}{{$k}} {{end}}' | tr ' ' '\n' | grep -vxE 'bridge|host|none|' | head -1; }
+
+up() {
+  local gw ports id net; gw=$(gateway)
+  ports=(-p "127.0.0.1:$LOCAL:8080" -p "$gw:$LOCAL:8080")
+  [ "$WEB" = direct ] && ports+=(-p "$PORT:8443")
+  docker rm -f tara >/dev/null 2>&1
+  docker run -d --name tara --restart unless-stopped --log-opt max-size=5m --log-opt max-file=2 "${LIMITS[@]}" "${ports[@]}" "$IMAGE" >/dev/null || return 1
+  # n8n itself is never changed: Tara joins n8n's network, not the other way round.
+  id=$(n8n); if [ -n "$id" ]; then net=$(n8n_net "$id"); [ -n "$net" ] && docker network connect "$net" tara 2>/dev/null; fi
+  if [ "$WEB" = https ]; then
+    docker network inspect tara-net >/dev/null 2>&1 || docker network create tara-net >/dev/null
+    docker network connect tara-net tara
+    if [ "$(docker inspect tara-web -f '{{.State.Running}} {{index .Config.Labels "host"}}' 2>/dev/null)" != "true $HOST" ]; then
+      docker rm -f tara-web >/dev/null 2>&1
+      docker run -d --name tara-web --label "host=$HOST" --restart unless-stopped --log-opt max-size=5m --memory 128m --network tara-net \
+        -p 80:80 -p 443:443 -v "$DIR/caddy:/data:Z" caddy:2-alpine caddy reverse-proxy --from "$HOST" --to tara:8080 >/dev/null || return 1
+    fi
+  else
+    docker rm -f tara-web >/dev/null 2>&1
+  fi
+  return 0
+}
+
+healthy() { for _ in $(seq 1 "${1:-40}"); do curl -fsS -m 3 "http://127.0.0.1:$LOCAL/health" 2>/dev/null && { echo; return 0; }; sleep 1; done; return 1; }
+address() { [ "$WEB" = https ] && echo "https://$HOST" || echo "https://${HOST:-YOUR_SERVER_IP}:$PORT"; }
+
+n8n_url() {
+  local id url; id=$(n8n)
+  [ -n "$id" ] || { echo "http://127.0.0.1:$LOCAL"; return 1; }
+  [ -n "$(n8n_net "$id")" ] && url=http://tara:8080 || url="http://$(gateway):$LOCAL"
+  echo "$url"
+  docker exec "$id" wget -qO- -T 5 "$url/health" >/dev/null 2>&1
+}
+
+case "${1:-help}" in
+  setup)    ask setup ${2:-} && up && healthy >/dev/null && echo "Tara is running. Open: $(address)";;
+  telegram) ask telegram && docker rm -f tara >/dev/null 2>&1; ask telegram-login; up && healthy >/dev/null && docker logs --tail 5 tara;;
+  practice) ask practice;;
+  start|restart) up && healthy && echo "Tara is running. Open: $(address)";;
+  stop)     docker rm -f tara tara-web >/dev/null 2>&1; echo "Stopped. Her memory is safe in $DIR/data.";;
+  status)   docker ps -a --filter name='^tara(-web)?$' --format '{{.Names}}: {{.Status}}'; healthy 2 || echo "Not answering. Look at:  tara logs"; echo "Address: $(address)";;
+  logs)     docker logs --tail "${2:-60}" tara;;
+  update)   exec bash "$DIR/update.sh";;
+  backup)   once backup;;
+  n8n)      if url=$(n8n_url); then echo "n8n can reach Tara. Use this address in n8n:  $url"; else echo "n8n couldn't be tested from here. Try this address in n8n:  $url"; fi
+            echo "Header name:   X-Tara-Token"; echo "Header value:  $(grep -m1 '^API_TOKEN=' "$DIR/data/.env" 2>/dev/null | cut -d= -f2-)   (keep this private)"
+            echo "The workflows are in $DIR/n8n";;
+  uninstall) docker rm -f tara tara-web >/dev/null 2>&1; docker network rm tara-net >/dev/null 2>&1; docker rmi tara:current tara:previous >/dev/null 2>&1; rm -f /usr/local/bin/tara
+            echo "Removed. Her memory and your keys are still in $DIR/data.";;
+  *) cat <<H
+tara setup       change keys, password or your name
+tara telegram    connect her own Telegram account
+tara practice    practice chat with fast-forward, separate from the real one
+tara status      is she running, and at which address
+tara logs        what went wrong
+tara start | stop | restart
+tara update      get the newest version from GitHub
+tara backup      save a copy of her memory now
+tara n8n         address and token for n8n
+tara uninstall   remove her, keep her memory
+H
+esac

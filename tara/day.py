@@ -1,0 +1,125 @@
+"""Her day. A new one is invented every morning, so there is no fixed timetable."""
+import json
+from datetime import datetime, timedelta
+import httpx
+from .config import TZ, clock
+
+STATES = {"free", "work", "family", "busy", "travel"}
+FESTIVALS = {
+    "01-01": "New Year's Day", "01-13": "Lohri", "01-14": "Makar Sankranti (khichdi at home)", "01-26": "Republic Day", "04-15": "Himachal Day",
+    "08-15": "Independence Day", "11-14": "her own birthday", "12-25": "Christmas; Christ Church on the Ridge is lit up and crowded",
+    "12-31": "New Year's Eve, the Mall is packed with tourists",
+    "2027-03-06": "Maha Shivratri", "2027-03-22": "Holi", "2027-04-07": "Chaitra Navratri begins (she keeps the fast)",
+    "2027-04-15": "Ram Navami and Himachal Day", "2027-08-17": "Raksha Bandhan (Ayush)", "2027-08-25": "Janmashtami",
+    "2027-10-01": "Navratri begins (she keeps the fast)", "2027-10-09": "Dussehra", "2027-10-18": "Karwa Chauth", "2027-10-29": "Diwali",
+}
+
+
+def daykey(ts):
+    """Her day ends at 4 am."""
+    return (clock.dt(ts) - timedelta(hours=4)).strftime("%Y-%m-%d")
+
+
+def at(day, hhmm):
+    h, m = map(int, hhmm.split(":"))
+    if not (0 <= h < 24 and 0 <= m < 60):
+        raise ValueError(hhmm)
+    d = datetime.strptime(day, "%Y-%m-%d").replace(tzinfo=TZ) + timedelta(hours=h, minutes=m)
+    return (d + timedelta(days=1) if h < 4 else d).timestamp()
+
+
+def fallback(day, rng):
+    """Used when the AI can't be reached. Still random, still believable."""
+    b = []
+    add = lambda a, z, w, s: b.append({"from": a, "to": z, "what": w, "state": s})
+    add(f"{rng.choice([6, 7, 7, 7]):02d}:{rng.randrange(0, 60, 5):02d}", "08:30", "chai, diya, getting ready", "free")
+    if rng.random() < 0.22:
+        add("08:30", "11:00", "washing clothes and helping Mummy", "busy")
+        add("11:00", "13:30", rng.choice(["lying in the sun with a book", "at Ritika's place", "Lower Bazaar with Mummy"]), "free")
+        add("13:30", "15:00", "lunch with family", "family")
+        add("15:00", "19:30", rng.choice(["reading at home", "a walk to Lakkar Bazaar", "momos with Pema"]), "free")
+    else:
+        s, e = rng.choice([("09:30", "17:00"), ("11:00", "19:00"), ("12:30", "20:00")])
+        add("08:30", s, "breakfast, then bus and walk to the café", "travel")
+        add(s, "14:00", "café shift, billing and coffee", "work")
+        add("14:00", "14:40", "late lunch, feeding Bhutto", "free")
+        add("14:40", e, "café shift, arranging books", "work")
+        add(e, f"{int(e[:2]) + 1}:{e[3:]}", "walking home", "travel")
+    add("21:00", "21:50", "dinner at home", "family")
+    add("21:50", f"23:{rng.randrange(0, 59, 5):02d}", "in bed with her phone or a book", "free")
+    return {"mood": round(rng.uniform(-0.5, 0.7), 2), "blocks": b, "weather": "",
+            "happenings": [rng.choice(["Bhutto stole a customer's patty", "a tourist asked for 'the Instagram coffee'", "the bus was late again",
+                                       "a little girl bought a book with coins", "Papa was in a rare good mood", "the power went for two hours"])]}
+
+
+def clean(plan, day, rng):
+    """Never trust a generated plan blindly: fix order and overlaps, drop nonsense."""
+    out = []
+    for b in plan.get("blocks") or []:
+        try:
+            s, e = at(day, b["from"]), at(day, b["to"])
+            if b["state"] not in STATES:
+                continue
+        except (KeyError, ValueError, TypeError, AttributeError):
+            continue
+        if out:
+            s = max(s, out[-1]["e"])
+        if e > s:
+            out.append({"s": s, "e": e, "what": str(b.get("what", ""))[:160], "state": b["state"]})
+    if len(out) < 4 or not any(b["state"] == "free" for b in out):
+        return clean(fallback(day, rng), day, rng)
+    try:
+        mood = max(-1.0, min(1.0, float(plan.get("mood", 0))))
+    except (TypeError, ValueError):
+        mood = 0.0
+    lst = lambda k: [str(x)[:200] for x in plan[k] if x][:3] if isinstance(plan.get(k), list) else []
+    return {"mood": mood, "weather": str(plan.get("weather") or "")[:120], "blocks": out,
+            "happenings": lst("happenings"), "tell": lst("want_to_tell") or lst("happenings")}
+
+
+async def weather():
+    """Real Shimla weather, so when she says it's snowing, it is."""
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            r = await c.get("https://api.open-meteo.com/v1/forecast", params={
+                "latitude": 31.104, "longitude": 77.173, "daily": "temperature_2m_max,temperature_2m_min,precipitation_sum,snowfall_sum",
+                "timezone": "Asia/Kolkata", "forecast_days": 1})
+            d = r.json()["daily"]
+        return f"{d['temperature_2m_min'][0]:.0f} to {d['temperature_2m_max'][0]:.0f}°C, precipitation {d['precipitation_sum'][0]:.0f} mm, snow {d['snowfall_sum'][0]:.0f} cm"
+    except Exception:
+        return ""
+
+
+class Days:
+    def __init__(self, store, rng):
+        self.store, self.rng = store, rng
+
+    def plan(self, ts):
+        r = self.store.q("SELECT plan FROM days WHERE day=?", daykey(ts))
+        return json.loads(r[0]["plan"]) if r and r[0]["plan"] else None
+
+    def save(self, day, plan):
+        self.store.x("INSERT INTO days(day,plan) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET plan=excluded.plan", day, json.dumps(plan, ensure_ascii=False))
+
+    def ensure(self, ts):
+        p = self.plan(ts)
+        if not p:
+            p = clean(fallback(daykey(ts), self.rng), daykey(ts), self.rng)
+            self.save(daykey(ts), p)
+        return p
+
+    def now(self, ts):
+        """What she is doing: {'state','what','e' (when it ends)}"""
+        b = self.ensure(ts)["blocks"]
+        if ts < b[0]["s"]:
+            return {"state": "sleep", "what": "asleep", "e": b[0]["s"]}
+        if ts >= b[-1]["e"]:
+            return {"state": "sleep", "what": "asleep", "e": at(daykey(ts + 86400), "07:10")}
+        for x in b:
+            if ts < x["s"]:
+                return {"state": "free", "what": "nothing much", "e": x["s"]}
+            if ts < x["e"]:
+                return x
+
+    def festival(self, day):
+        return FESTIVALS.get(day) or FESTIVALS.get(day[5:]) or ""

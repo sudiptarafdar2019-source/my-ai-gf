@@ -1,0 +1,2 @@
+{"name":"Tara","short_name":"Tara","start_url":"/","display":"standalone","background_color":"#f3efe6","theme_color":"#1d3a36",
+ "icons":[{"src":"/icon.png","sizes":"512x512","type":"image/png","purpose":"any"},{"src":"/icon.png","sizes":"512x512","type":"image/png","purpose":"maskable"}]}

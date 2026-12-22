@@ -1,0 +1,6 @@
+.git
+data
+caddy
+tests
+server.conf
+**/__pycache__
