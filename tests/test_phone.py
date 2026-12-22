@@ -87,3 +87,35 @@ def test_update_gives_later_nights_and_fast_replies():
     e.late_nights(); assert e.days.now(clock.now())["state"] == "free" and s["quiet"] == [1, 8] and e.delay({}, clock.now()) <= 15
     assert e.days.now(at(day, "01:05"))["state"] == "sleep"
     go(e.hear("/normal")); assert not e.store.get("fast"); e.late_nights(); assert not e.store.get("fast")      # only once
+
+
+def chatting(e, now):
+    for i, w in enumerate(("him", "tara", "him")): e.store.add_message(now - 60 + i, w, "x")
+
+
+def test_fast_in_conversation_slower_when_dull_low_or_new():
+    from statistics import mean, median
+    e = make(); s = e.heart.s; s["first"] = 1; now = clock.now()
+    e.days.now = lambda ts: {"state": state[0], "what": "x", "e": now + 5 * 3600}
+    e.days.ensure = lambda ts: {"mood": mood[0], "blocks": [{"s": now - 3600, "e": now + 40000}]}
+    typical = lambda a, how=median: how(e.delay(a, now) for _ in range(400))
+    good, dull, state, mood = {"interest": 3, "needs_reply": 3}, {"interest": 0, "needs_reply": 0}, ["free"], [0.2]
+    apart = typical(good); assert typical(dull) > 1.5 * apart
+    s["stage"] = 4; assert typical(good) < apart; s["stage"] = 0
+    mood[0] = -1; assert typical(good) > apart; mood[0] = 0.2
+    chatting(e, now)
+    assert typical(good) < 10 and typical(dull) < 20 and typical(dull) > typical(good)
+    waits = [e.delay(good, now) for _ in range(400)]; assert 0.02 < mean(w > 30 for w in waits) < 0.3       # not always
+    state[0] = "work"; assert typical(good) < 25
+
+
+def test_writes_first_after_a_first_real_talk_and_stops_when_ignored():
+    n = []
+    for seed in range(6):
+        e = make(seed); e.brain.llm.judge = {"valence": 0.5}
+        async def f():
+            for i in range(7): await e.hear(f"baat {i}"); await advance(e, 1800, True, 10)
+            before = len(e.body.sent); await advance(e, 6 * 86400, step=120)
+            return e.store.q("SELECT COUNT(DISTINCT CAST(ts/600 AS INT)) n FROM messages WHERE who='tara' AND ts>?", e.store.q("SELECT MAX(ts) t FROM messages WHERE who='him'")[0]["t"] + 5400)[0]["n"]
+        n.append(go(f()))
+    assert sum(n) >= 5 and max(n) <= 3, n

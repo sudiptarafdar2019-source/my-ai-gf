@@ -17,7 +17,7 @@ DELAY = {
     "busy":   [(4*M, 40*M),  (4*M, 35*M),  (3*M, 30*M),  (2*M, 25*M), (90, 20*M),   (1*M, 15*M)],
     "family": [(8*M, 60*M),  (6*M, 50*M),  (5*M, 45*M),  (4*M, 35*M), (3*M, 30*M),  (2*M, 20*M)],
 }
-FIRST_PER_DAY = [0, 0.12, 0.6, 1.1, 1.8, 2.3]      # how often she writes first, on average
+FIRST_PER_DAY = [0.8, 1.2, 2.2, 3, 4, 5]      # how often she writes first, on average, if he answers her
 AI_LINE = "sach bolun? main AI hoon. Tara ek character hai, insaan nahi"
 HELP = ("Commands (she never sees these):\n/pause and /resume\n/fast (she answers within seconds) and /normal (lifelike waiting)\n/quiet 1 8 (hours when she won't write first)\n/status\n/forget last (removes the last exchange)\n"
         "/forget everything confirm (erases all of it)\n/scores (spoils the mystery)\n/testcall (she calls you now, to test calls)")
@@ -104,6 +104,25 @@ class Engine:
         self.heart.save()
         self.days.stay_up(clock.now())
 
+    def own_pace(self):
+        """Once: her own rhythm replaces the fast mode that was on for testing."""
+        if not self.store.get("own_pace"):
+            self.store.set("own_pace", True)
+            self.store.set("fast", False)
+
+    def talking(self, now):
+        """Are both of them in the middle of a conversation?"""
+        r = [m for m in self.store.recent(8) if now - m["ts"] < 12 * M]
+        hers = [m["ts"] for m in r if m["who"] == "tara"]
+        return bool(hers) and now - hers[-1] < 6 * M and len(r) >= 3
+
+    def pull(self, a, now):
+        """How much she wants to answer this, 0 to 1: the topic, how much it needs an answer, how close he is, and her mood."""
+        g = lambda k, d: min(3, max(0, float(a[k] if a.get(k) is not None else d)))
+        mood = self.heart.mood(self.days.ensure(now)["mood"])
+        return min(1, max(0, 0.3 * g("interest", 1) / 3 + 0.22 * g("needs_reply", 1) / 3 + 0.2 * self.heart.s["stage"] / 5 + 0.2 * (mood + 1) / 2
+                          + 0.08 * max(g("humor", 0), g("effort", 0)) / 3))
+
     def delay(self, a, now):
         s, act = self.heart.s, self.days.now(now)
         if a.get("distress"):
@@ -123,18 +142,20 @@ class Engine:
             return act["e"] - now + self.rng.uniform(4, 60) * M
         if self.store.get("fast"):                                   # /fast: she keeps her phone in her hand
             return self.rng.uniform(3, 15) if act["state"] in ("free", "travel") else self.rng.uniform(10, 45)
-        if now < self.t["live_until"] and act["state"] in ("free", "travel"):
-            return self.rng.uniform(2, 22)
+        pull, easy = self.pull(a, now), act["state"] in ("free", "travel")
+        if self.talking(now) and s["hurt"] <= 40:                    # in a conversation she answers fast, but now and then life gets in the way
+            if self.rng.random() < (0.16 if easy else 0.3) * (1.4 - pull):
+                return self.rng.uniform(40, 150) if easy else self.rng.uniform(60, 360)
+            return self.rng.uniform(0, 4) + (1 - pull) * (10 if easy else 25)
         lo, hi = DELAY[act["state"]][s["stage"]]
         d = lo * (hi / lo) ** self.rng.random()   # short waits are more common than long ones
+        d *= 1.9 - 1.7 * pull                     # a good topic, a good mood or a close friend: sooner
         if now < self.t["live_until"]:
             d *= 0.35
         if clock.dt(now).hour >= 21 or clock.dt(now).hour < 4:       # nights are for talking
             d *= 0.35
         if s["hurt"] > 25:
             d *= 1.5 + s["hurt"] / 40
-        elif self.heart.mood(self.days.ensure(now)["mood"]) < -0.35:
-            d *= 1.5
         if a.get("urgent"):
             d *= 0.3
         if d > act["e"] - now + 25 * M and act["state"] != "free":   # she checks her phone once she's done
@@ -144,7 +165,7 @@ class Engine:
     async def read_and_reply(self):
         now = clock.now()
         new = self.store.q("SELECT * FROM messages WHERE who='him' AND appraised=0 ORDER BY id")
-        if new and (now - new[-1]["ts"] >= 7 or self.t["open_at"] and now >= self.t["open_at"]):
+        if new and (now - new[-1]["ts"] >= (3 if self.talking(now) else 7) or self.t["open_at"] and now >= self.t["open_at"]):
             a = await self.brain.appraise(new)
             text = " ".join(m["text"] for m in new)
             a["distress"] = bool(a.get("distress") or DISTRESS.search(text))
@@ -224,7 +245,7 @@ class Engine:
             await self.send(msgs, voice)
         self.heart.step(clock.now())
         act = self.days.now(clock.now())
-        self.t["live_until"] = clock.now() + (self.rng.uniform(4, 12) if act["state"] in ("free", "travel") else 2) * M if rude < 2 else 0
+        self.t["live_until"] = clock.now() + (self.rng.uniform(5, 14) if act["state"] in ("free", "travel") else 4) * M if rude < 2 else 0
         if act["state"] == "free" and s["stage"] and not distress and rude < 2 and self.rng.random() < 0.12:
             self.t["after_at"] = clock.now() + self.rng.uniform(50, 240)
         self.heart.save()
@@ -264,10 +285,11 @@ class Engine:
                 self.store.add_message(clock.now(), "tara", f"[voice note] {voice}", "voice", media=name)
                 return
             msgs = msgs or ["voice note bhej rahi thi, network hi nahi hai 😒"]
+        quick = self.talking(clock.now())
         for i, m in enumerate(msgs):
             if i:
-                await self.body.wait(self.rng.uniform(0.6, 2.5))
-            await self.body.typing(min(14, 1.2 + len(m) / self.rng.uniform(5, 8)))
+                await self.body.wait(self.rng.uniform(0.4, 1.5 if quick else 2.5))
+            await self.body.typing(min(6, 0.8 + len(m) / self.rng.uniform(9, 14)) if quick else min(14, 1.2 + len(m) / self.rng.uniform(5, 8)))
             await self.body.text(m)
             self.store.add_message(clock.now(), "tara", m)
 
@@ -280,19 +302,22 @@ class Engine:
     async def maybe_first(self):
         now, s = clock.now(), self.heart.s
         gap = min(300, max(0, now - (self.t["last_tick"] or now)))
-        if not s["first"] or s["stage"] == 0 or self.t["pending"] or s["opened_first"] >= 2 or self.quiet(now) or now < s["away_until"]:
+        if not s["first"] or self.t["pending"] or s["opened_first"] >= 2 or self.quiet(now) or now < s["away_until"]:
             return                               # two unanswered messages and she stops. She never begs.
+        if s["stage"] == 0 and self.store.q("SELECT COUNT(*) n FROM messages WHERE who='him'")[0]["n"] < 6:
+            return                               # not before they have really talked
         act = self.days.now(now)
-        if act["state"] not in ("free", "travel") or now < self.t["live_until"]:
+        if act["state"] == "sleep" or now < self.t["live_until"]:
             return
         lastmsg = self.store.recent(1)
         idle = now - lastmsg[-1]["ts"] if lastmsg else 1e9
-        if idle < 1.5 * H or (s["opened_first"] and idle < 20 * H):
+        if idle < (1.5 * H if s["stage"] < 2 else 40 * M) or (s["opened_first"] and idle < (16 - 2 * s["stage"]) * H):
             return
         today = daykey(now)
         fol = self.store.q("SELECT * FROM followups WHERE done=0 AND day<=? ORDER BY day LIMIT 1", today) if s["stage"] >= 1 else []
-        rate = max(FIRST_PER_DAY[s["stage"]], 1.5 if fol else 0) * (1.3 if self.heart.mood() > 0.3 else 1) * (0.4 if s["hurt"] > 40 else 1)
-        if self.rng.random() > rate * gap / (6 * H):   # about six reachable hours in a day
+        rate = max(FIRST_PER_DAY[s["stage"]], 1.5 if fol else 0) * (1 + 0.5 * self.heart.mood(self.days.ensure(now)["mood"])) * (0.4 if s["hurt"] > 40 else 1)
+        rate *= {"free": 1.3, "travel": 1.1}.get(act["state"], 0.35)              # at work or with family it is a quick text
+        if self.rng.random() > rate * gap / (9 * H):   # spread over her waking day
             return
         plan = self.days.ensure(now)
         if self.heart.wants_to_confess(now) and self.rng.random() < 0.25:
@@ -308,6 +333,10 @@ class Engine:
             why = "They ended on a bad note. She wants to clear it up honestly, without drama."
         else:
             opts = ["Share a small moment from right now."] + ([f"Tell him about this: {x}" for x in plan["tell"]] * 2 if self.brain.day_has_happened(now) else [])
+            if s["stage"] < 2:
+                opts += ["She is curious about one thing he told her earlier and asks. Use a real fact about him, or the book he found her note in."]
+            if s["stage"] >= 1:
+                opts += ["A random thought just crossed her mind and she texts it to him, the way people do."]
             if s["stage"] >= 2:
                 opts += ["Something she saw or read reminded her of a thing he said. Use a real fact about him.", "She is a bit bored and pokes him."]
             if s["stage"] >= 3:

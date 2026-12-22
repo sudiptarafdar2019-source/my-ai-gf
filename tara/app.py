@@ -12,6 +12,10 @@ from .web import serve
 log = logging.getLogger("tara")
 
 
+def live_now(eng):
+    return clock.now() < eng.t["live_until"]
+
+
 async def join_telegram(eng, hub, llm, voice):
     """Connects Telegram and calls. If it fails, the web app carries on and this is tried again later."""
     try:
@@ -41,6 +45,7 @@ async def run():
     if store.get("version") != Settings.version:
         store.set("version", Settings.version)
         eng.late_nights()
+        eng.own_pace()
         if eng.t["pending"] and clock.now() >= eng.heart.s["away_until"]:      # after an update nobody waits on the old timing
             eng.t["open_at"] = min(eng.t["open_at"], clock.now() + 60)
     await serve(eng, hub)
@@ -72,4 +77,4 @@ async def run():
             await asyncio.sleep(55)
         if hub.telegram and not hub.telegram.c.is_connected():
             raise SystemExit("Telegram connection lost")   # Docker starts her again
-        await asyncio.sleep(3)
+        await asyncio.sleep(1 if live_now(eng) else 3)

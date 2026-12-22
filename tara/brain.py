@@ -57,11 +57,13 @@ ANSWERS = {
 APPRAISE = """You read messages a man sent to Tara, a young woman, and judge how they would land on her. Be a fair, perceptive reader of Hinglish. Return ONLY JSON:
 {"kindness":0-3,"humor":0-3,"effort":0-3,"honesty":0-3,"pressure":0-3,"disrespect":0-3,"apology":0-3,
 "remembered":bool,"accepts_no":bool,"lied":bool,"broke_promise":bool,"proposal":bool,"accepts_her":bool,"distress":bool,"asks_if_ai":"no|playful|sincere",
-"wants_call":bool,"asks_time":bool,"look_up":"","urgent":bool,"valence":-2..2,"facts":[{"text":"","importance":1-5}],"followups":[{"on":"YYYY-MM-DD","what":""}],"recall":["english keywords"]}
+"wants_call":bool,"asks_time":bool,"interest":0-3,"needs_reply":0-3,"look_up":"","urgent":bool,"valence":-2..2,"facts":[{"text":"","importance":1-5}],"followups":[{"on":"YYYY-MM-DD","what":""}],"recall":["english keywords"]}
 Guide: ordinary small talk scores 0 or 1 everywhere; 3 is rare. effort = thought put in, not message count. honesty = opens up or admits something true.
 pressure = pushing for photo, number, meeting, love or replies after hesitation, or flirting far too early. Generic compliments ("you are beautiful") to someone he hardly knows: effort 0.
 remembered = he brings back a specific thing SHE told him EARLIER than the latest exchange. accepts_no = takes a refusal or her bad mood calmly.
 proposal = asks her to be his girlfriend/wife or says I love you expecting an answer. accepts_her = says yes to her confession.
+interest = how much TARA would enjoy this topic, given who she is: 3 = books, old songs, mountains, food, dogs, her café, good gossip, teasing, a real story from his life; 1 = plain small talk; 0 = boring, repeated or showing off.
+needs_reply = how much it calls for an answer now: 3 = a real question, a plan, bad or big news; 1 = small talk; 0 = "ok", "hmm", a lone emoji, a goodbye.
 asks_time = he asks her to stay, talk longer, take a break, come online or skip something for him.
 look_up = a short web search query in English, only when he asks her to search or find something, or asks about something current or factual that a person would check on their phone (news, scores, weather elsewhere, films, prices, places, facts). Never put his name or anything private about him in it. Otherwise "".
 wants_call = he asks her for a phone call, or says yes when she offered one. distress = signs of suicide, self-harm, abuse or real danger to him; ordinary sadness is not distress. asks_if_ai = asks whether she is real, human, a bot or AI.
