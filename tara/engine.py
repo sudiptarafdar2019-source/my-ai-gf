@@ -19,7 +19,7 @@ DELAY = {
 }
 FIRST_PER_DAY = [0, 0.12, 0.6, 1.1, 1.8, 2.3]      # how often she writes first, on average
 AI_LINE = "sach bolun? main AI hoon. Tara ek character hai, insaan nahi"
-HELP = ("Commands (she never sees these):\n/pause and /resume\n/quiet 23 8 (hours when she won't write first)\n/status\n/forget last (removes the last exchange)\n"
+HELP = ("Commands (she never sees these):\n/pause and /resume\n/fast (she answers within seconds) and /normal (lifelike waiting)\n/quiet 1 8 (hours when she won't write first)\n/status\n/forget last (removes the last exchange)\n"
         "/forget everything confirm (erases all of it)\n/scores (spoils the mystery)\n/testcall (she calls you now, to test calls)")
 
 
@@ -93,6 +93,17 @@ class Engine:
         self.heart.step(now)
         self.store.backup()
 
+    def late_nights(self):
+        """Once, for a Tara from before this change: a later bedtime, later quiet hours, and fast replies for now."""
+        if self.store.get("late_nights"):
+            return
+        self.store.set("late_nights", True)
+        self.store.set("fast", True)
+        if self.heart.s["quiet"] == [23, 8]:
+            self.heart.s["quiet"] = [1, 8]
+        self.heart.save()
+        self.days.stay_up(clock.now())
+
     def delay(self, a, now):
         s, act = self.heart.s, self.days.now(now)
         if a.get("distress"):
@@ -110,11 +121,15 @@ class Engine:
             if a.get("urgent") and s["stage"] >= 3 and self.rng.random() < 0.6:
                 return self.rng.uniform(2, 12) * M
             return act["e"] - now + self.rng.uniform(4, 60) * M
+        if self.store.get("fast"):                                   # /fast: she keeps her phone in her hand
+            return self.rng.uniform(3, 15) if act["state"] in ("free", "travel") else self.rng.uniform(10, 45)
         if now < self.t["live_until"] and act["state"] in ("free", "travel"):
             return self.rng.uniform(2, 22)
         lo, hi = DELAY[act["state"]][s["stage"]]
         d = lo * (hi / lo) ** self.rng.random()   # short waits are more common than long ones
         if now < self.t["live_until"]:
+            d *= 0.35
+        if clock.dt(now).hour >= 21 or clock.dt(now).hour < 4:       # nights are for talking
             d *= 0.35
         if s["hurt"] > 25:
             d *= 1.5 + s["hurt"] / 40
@@ -380,6 +395,11 @@ class Engine:
         elif c[0] == "/resume":
             s["paused"] = False
             out = "Resumed."
+        elif c[0] in ("/fast", "/normal"):
+            self.store.set("fast", c[0] == "/fast")
+            if c[0] == "/fast" and self.t["pending"] and self.days.now(clock.now())["state"] != "sleep":
+                self.t["open_at"] = min(self.t["open_at"], clock.now() + 10)
+            out = "Fast replies are on. She still sleeps from about 1 am." if c[0] == "/fast" else "Back to lifelike waiting times."
         elif c[0] == "/quiet" and len(c) == 3 and c[1].isdigit() and c[2].isdigit() and int(c[1]) < 24 and int(c[2]) < 24:
             s["quiet"] = [int(c[1]), int(c[2])]
             out = f"She won't write first between {c[1]}:00 and {c[2]}:00."
@@ -391,7 +411,7 @@ class Engine:
                 out = "Calls are off. They need her Telegram account and a Sarvam key."
         elif c[0] == "/status":
             out = (f"Running{' (paused)' if s['paused'] else ''}. AI cost so far: ${self.store.get('cost', 0):.2f}. "
-                   f"Messages: {self.store.q('SELECT COUNT(*) n FROM messages')[0]['n']}. Calls: {'on' if self.calls else 'off'}. Now: {self.days.now(clock.now())['what']}. Next look at her phone: {f"about {clock.dt(self.t['open_at']):%H:%M}" if self.t['pending'] else 'when you write'}. Last problem: {self.last_error or 'none'}.")
+                   f"Messages: {self.store.q('SELECT COUNT(*) n FROM messages')[0]['n']}. Telegram: {self.store.get('telegram_status', 'not set up')}. Calls: {'on' if self.calls else 'off'}. Replies: {'fast' if self.store.get('fast') else 'normal'}. Now: {self.days.now(clock.now())['what']}. Next look at her phone: {f"about {clock.dt(self.t['open_at']):%H:%M}" if self.t['pending'] else 'when you write'}. Last problem: {self.last_error or 'none'}.")
         elif c[0] == "/scores":
             out = STAGES[s["stage"]] + "\n" + "\n".join(f"{k}: {s[k]:.0f}" for k in ("trust", "comfort", "attraction", "respect", "hurt"))
         elif c[:2] == ["/forget", "last"]:

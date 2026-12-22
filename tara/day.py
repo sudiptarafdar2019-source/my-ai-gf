@@ -66,6 +66,12 @@ def clean(plan, day, rng):
             s = max(s, out[-1]["e"])
         if e > s:
             out.append({"s": s, "e": e, "what": str(b.get("what", ""))[:160], "state": b["state"]})
+    bed = at(day, "00:45") + rng.randrange(0, 35) * 60           # she is a night owl: awake until about 1 am
+    if out and out[-1]["e"] < bed:
+        if out[-1]["state"] == "free":
+            out[-1]["e"] = bed
+        else:
+            out.append({"s": out[-1]["e"], "e": bed, "what": "in bed with her phone", "state": "free"})
     if len(out) < 4 or not any(b["state"] == "free" for b in out):
         return clean(fallback(day, rng), day, rng)
     try:
@@ -107,6 +113,13 @@ class Days:
             p = clean(fallback(daykey(ts), self.rng), daykey(ts), self.rng)
             self.save(daykey(ts), p)
         return p
+
+    def stay_up(self, ts):
+        """Gives a plan made by an older version the later bedtime."""
+        p, bed = self.ensure(ts), at(daykey(ts), "01:00")
+        if p["blocks"][-1]["e"] < bed:
+            p["blocks"].append({"s": max(p["blocks"][-1]["e"], min(ts, bed - 60)), "e": bed, "what": "in bed with her phone", "state": "free"})
+            self.save(daykey(ts), p)
 
     def now(self, ts):
         """What she is doing: {'state','what','e' (when it ends)}"""

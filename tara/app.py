@@ -12,6 +12,25 @@ from .web import serve
 log = logging.getLogger("tara")
 
 
+async def join_telegram(eng, hub, llm, voice):
+    """Connects Telegram and calls. If it fails, the web app carries on and this is tried again later."""
+    try:
+        hub.telegram = await telegram.connect(eng, llm, voice)
+        hub.trouble = ""
+    except Exception as e:
+        hub.trouble = str(e) if isinstance(e, telegram.NotReady) else f"Telegram didn't connect: {type(e).__name__}: {e}"[:200]
+        log.warning(hub.trouble)
+        return
+    if voice:
+        try:
+            from .calls import Calls
+            calls = Calls(hub.telegram.c, eng, voice, hub.telegram.him)
+            await calls.start()
+            eng.calls = hub.telegram.calls = calls
+        except Exception as e:
+            log.warning("Calls are off: %s: %s", type(e).__name__, e)
+
+
 async def run():
     Settings.data.mkdir(parents=True, exist_ok=True)
     store = Store(Settings.data / "tara.db")
@@ -21,25 +40,22 @@ async def run():
     eng = Engine(store, llm, hub, voice)
     if store.get("version") != Settings.version:
         store.set("version", Settings.version)
+        eng.late_nights()
         if eng.t["pending"] and clock.now() >= eng.heart.s["away_until"]:      # after an update nobody waits on the old timing
             eng.t["open_at"] = min(eng.t["open_at"], clock.now() + 60)
     await serve(eng, hub)
     log.info("The web app is open.")
-    if Settings.tg_api_id and Settings.tg_api_hash and Settings.owner:
-        try:
-            hub.telegram = await telegram.connect(eng, llm, voice)
-        except Exception as e:                      # Telegram trouble must not take the web app down
-            log.warning("Telegram didn't connect: %s: %s", type(e).__name__, e)
-    if hub.telegram and voice:
-        try:
-            from .calls import Calls
-            calls = Calls(hub.telegram.c, eng, voice, hub.telegram.him)
-            await calls.start()
-            eng.calls = hub.telegram.calls = calls
-        except Exception as e:
-            log.warning("Calls are off: %s: %s", type(e).__name__, e)
-    was_live, told_at = False, 0
+    was_live, told_at, join_at, look_at, said = False, 0, 0, 0, ""
     while True:
+        if Settings.tg_api_id and Settings.tg_api_hash and Settings.owner and not hub.telegram and clock.now() >= join_at:
+            join_at = clock.now() + 300
+            await join_telegram(eng, hub, llm, voice)
+        if hub.telegram and hub.telegram.check and clock.now() >= look_at:
+            look_at = clock.now() + 30
+            await hub.try_telegram(hub.telegram.check())
+        if hub.telegram_status() != said:
+            said = hub.telegram_status()
+            store.set("telegram_status", said)
         try:
             await eng.tick()
             live = clock.now() < eng.t["live_until"]

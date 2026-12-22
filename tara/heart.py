@@ -18,7 +18,7 @@ NEW = dict(
     trust=8.0, comfort=12.0, attraction=4.0, respect=40.0, hurt=0.0,
     fast=0.0, slow=0.15, updated=0.0, stage=0, stage_since=0.0, first=0.0,
     active_days=[], gains={}, remembered=0, away_until=0.0, last_proposal=0.0,
-    confessed=0.0, opened_first=0, paused=False, quiet=[23, 8],
+    confessed=0.0, opened_first=0, paused=False, quiet=[1, 8],
 )
 
 

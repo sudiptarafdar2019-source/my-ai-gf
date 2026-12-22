@@ -2,6 +2,7 @@
 from .config import Settings
 from .llm import LLM, LLMDown
 from .phone import LOOK_UP
+from .store import Store
 
 
 async def check():
@@ -30,5 +31,9 @@ async def check():
             print(f"OK      Her ears (heard: {heard})" if heard else "PROBLEM Her ears: Sarvam understood nothing.")
     else:
         print("OFF     Voice and calls: no Sarvam key yet")
-    print("SET UP  Telegram keys are saved" if Settings.tg_api_id and Settings.owner else "OFF     Telegram: not set up yet")
+    if Settings.tg_api_id and Settings.owner:
+        s = Store(Settings.data / "tara.db").get("telegram_status", "she hasn't started yet")
+        print(("OK     " if s == "connected" else "PROBLEM"), "Telegram:", s)
+    else:
+        print("OFF     Telegram: not set up yet")
     print(f"This check cost about ${sum(cost):.3f}.")

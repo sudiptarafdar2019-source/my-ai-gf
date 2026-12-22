@@ -1,7 +1,9 @@
 """Her hands: carries what she does to the web app and to Telegram. She answers wherever he last wrote."""
-import asyncio, time
-from .config import clock
+import asyncio, logging, time
+from .config import Settings, clock
 from .push import Push
+
+log = logging.getLogger("tara")
 
 
 class Hub:
@@ -9,12 +11,29 @@ class Hub:
         self.store, self.push, self.telegram = store, Push(store), None
         self.state, self.notices, self.watched_at = "", [], 0      # state: '', 'online', 'typing', 'recording'
         self.jobs, self.asked_on_web = set(), False
+        self.trouble = ""                                           # why Telegram isn't working, in plain words
 
     def later(self, job):
         """Runs something in the background, so a slow phone network never holds her up."""
         t = asyncio.create_task(job)
         self.jobs.add(t)
         t.add_done_callback(self.jobs.discard)
+
+    async def try_telegram(self, job):
+        """A Telegram problem must never swallow her reply: it is still stored and shown in the web app."""
+        try:
+            await job
+            self.trouble = ""
+        except Exception as e:
+            self.trouble = f"Telegram refused: {type(e).__name__}: {e}"[:200]
+            log.warning(self.trouble)
+
+    def telegram_status(self):
+        if not (Settings.tg_api_id and Settings.owner):
+            return "not set up"
+        t = self.store.get("tg_ignored")
+        other = f" She ignored a message from {t[1]}, because she only answers @{Settings.owner.lstrip('@')}." if t and clock.now() - t[0] < 86400 else ""
+        return (self.trouble or ("connected" if self.telegram else "connecting")) + other
 
     def body(self):
         """Telegram, if his last message came from there."""
@@ -27,7 +46,7 @@ class Hub:
 
     async def open(self):
         self.online(True)
-        await (self.body().open() if self.body() else asyncio.sleep(1.2))
+        await (self.try_telegram(self.body().open()) if self.body() else asyncio.sleep(1.2))
 
     async def wait(self, s):
         await asyncio.sleep(s)
@@ -36,7 +55,7 @@ class Hub:
         self.state = state
         try:
             b = self.body()
-            await (b.typing(s) if b and state == "typing" else b.recording(s) if b else asyncio.sleep(s))
+            await (self.try_telegram(b.typing(s) if state == "typing" else b.recording(s)) if b else asyncio.sleep(s))
         finally:
             self.state = "online"
 
@@ -52,7 +71,7 @@ class Hub:
     async def deliver(self, preview, send):
         b = self.body()
         if b:
-            await send(b)
+            await self.try_telegram(send(b))
         elif time.time() - self.watched_at > 6:          # the app isn't open on his screen
             self.later(self.push.send(preview))
 

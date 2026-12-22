@@ -38,10 +38,10 @@ def test_scrolling_is_remembered_shared_once_and_forgotten():
 def test_good_words_change_her_plans_but_not_for_ever():
     e = make(); s = e.heart.s; day = "2026-12-24"
     e.days.save(day, clean({"blocks": [{"from": "08:00", "to": "09:00", "what": "chai", "state": "free"}, {"from": "09:00", "to": "17:00", "what": "café shift", "state": "work"},
-                                       {"from": "17:00", "to": "21:00", "what": "walk", "state": "free"}, {"from": "21:00", "to": "22:30", "what": "in bed", "state": "free"}]}, day, random.Random(1)))
+                                       {"from": "17:00", "to": "21:00", "what": "walk", "state": "free"}, {"from": "21:00", "to": "00:50", "what": "in bed", "state": "free"}]}, day, random.Random(1)))
     e.days.rng = random.Random(3)
     assert "break" in e.days.bend(at(day, "10:00")) and e.days.now(at(day, "10:05"))["state"] == "free" and e.days.now(at(day, "11:00"))["state"] == "work"
-    assert "stays up" in e.days.bend(at(day, "22:00")) and e.days.now(at(day, "22:45"))["state"] == "free"
+    assert "stays up" in e.days.bend(at(day, "00:10")) and e.days.now(at(day, "01:10"))["state"] == "free"
     end = e.days.ensure(at(day, "22:00"))["blocks"][-1]["e"]
     assert "already in bed" in e.days.bend(end + 60) and e.days.bend(end + 7200) == ""
     b = e.days.ensure(at(day, "22:00"))["blocks"]; assert all(x["e"] > x["s"] and (i == 0 or x["s"] >= b[i - 1]["e"]) for i, x in enumerate(b))
@@ -53,7 +53,7 @@ def test_plans_stay_valid_whenever_she_bends_them():
         e.days.save(day, clean(fallback(day, rng), day, rng))
         for _ in range(4): e.days.bend(at(day, "07:00") + rng.uniform(0, 18 * 3600))
         b = e.days.ensure(at(day, "12:00"))["blocks"]
-        assert all(x["e"] > x["s"] and (i == 0 or x["s"] >= b[i - 1]["e"] - 1e-3) for i, x in enumerate(b)) and b[-1]["e"] <= at(day, "02:15")
+        assert all(x["e"] > x["s"] and (i == 0 or x["s"] >= b[i - 1]["e"] - 1e-3) for i, x in enumerate(b)) and at(day, "00:45") <= b[-1]["e"] <= at(day, "02:15")
 
 
 def test_only_real_warmth_moves_her():
@@ -78,3 +78,12 @@ def test_search_request_and_link_check(monkeypatch):
     url = ["https://real.example"]; assert go(f()) == url[0]
     url[0] = "https://made.up/"; assert go(f()) == ""
     assert seen[0]["tools"][0]["type"] == "openrouter:web_search"
+
+
+def test_update_gives_later_nights_and_fast_replies():
+    e = make(when=(2026, 12, 24, 23, 30)); day = "2026-12-24"; s = e.heart.s; s["quiet"], s["first"] = [23, 8], 1
+    e.days.save(day, {"mood": 0, "weather": "", "happenings": [], "tell": [], "blocks": [{"s": at(day, "08:00"), "e": at(day, "22:30"), "what": "x", "state": "free"}]})
+    assert e.days.now(clock.now())["state"] == "sleep"
+    e.late_nights(); assert e.days.now(clock.now())["state"] == "free" and s["quiet"] == [1, 8] and e.delay({}, clock.now()) <= 15
+    assert e.days.now(at(day, "01:05"))["state"] == "sleep"
+    go(e.hear("/normal")); assert not e.store.get("fast"); e.late_nights(); assert not e.store.get("fast")      # only once

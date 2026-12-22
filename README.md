@@ -41,7 +41,7 @@ She answers your calls and agrees to call you only once you are close friends, a
 
 Type `sudo tara` to see them all: `setup`, `telegram`, `check`, `practice`, `status`, `logs`, `backup`, `stop`, `start`, `uninstall`.
 
-In the chat you can also type `/pause`, `/resume`, `/quiet 23 8`, `/status`, `/testcall`, `/scores`, `/forget last` and `/forget everything confirm`. She never sees these.
+In the chat you can also type `/pause`, `/resume`, `/fast`, `/normal`, `/quiet 1 8`, `/status`, `/testcall`, `/scores`, `/forget last` and `/forget everything confirm`. She never sees these.
 
 ## Where things are
 
