@@ -1,4 +1,4 @@
-"""The database upgrade, the web app, notifications and the n8n connection."""
+"""The database upgrade, the web app, and notifications."""
 import asyncio, base64, json, sqlite3, sys, time
 from pathlib import Path
 import pytest
@@ -11,13 +11,12 @@ from tara.store import Store
 from tara.web import Web
 from test_tara import GOOD, FakeLLM, advance, chat, go, make
 
-TOKEN = {"X-Tara-Token": "tok"}
 
 
 @pytest.fixture
 def site(tmp_path, monkeypatch):
     clock.frozen = None
-    for k, v in dict(data=tmp_path, app_password="correct-horse", api_token="tok", n8n_webhook="", public_url="https://t.example").items():
+    for k, v in dict(data=tmp_path, app_password="correct-horse", public_url="https://t.example").items():
         monkeypatch.setattr(Settings, k, v)
     async def no_weather(): return ""
     monkeypatch.setattr("tara.engine.weather", no_weather)
@@ -38,9 +37,8 @@ async def sign_in(c):
 
 def test_everything_private_needs_a_password(site):
     async def f(c):
-        for p in ("/api/chat", "/api/feelings", "/api/push", "/api/voice/1.ogg", "/n8n/status"): assert (await c.get(p)).status == 401
+        for p in ("/api/chat", "/api/feelings", "/api/push", "/api/voice/1.ogg"): assert (await c.get(p)).status == 401
         assert (await c.post("/api/send", json={"text": "x"})).status == 401
-        assert (await c.post("/n8n/event", json={"text": "x"}, headers={"X-Tara-Token": "no"})).status == 401
         assert (await c.get("/api/chat", headers={"Cookie": "tara=99999999999.é"})).status == 401
         assert (await c.get("/health")).status == 200 and (await c.get("/")).status == 200
         for _ in range(6): assert (await c.post("/login", json={"password": "guess"})).status == 403
@@ -49,10 +47,9 @@ def test_everything_private_needs_a_password(site):
 
 
 def test_no_password_set_means_nobody_gets_in(site, monkeypatch):
-    monkeypatch.setattr(Settings, "app_password", ""); monkeypatch.setattr(Settings, "api_token", "")
+    monkeypatch.setattr(Settings, "app_password", "")
     async def f(c):
         assert (await c.post("/login", json={"password": ""})).status == 403
-        assert (await c.get("/n8n/status", headers={"X-Tara-Token": ""})).status == 401
     use(site, f)
 
 
@@ -81,22 +78,6 @@ def test_chat_through_the_web(site):
         await c.post("/api/send", json={"text": "/forget everything confirm"}, headers=h)
         assert (await (await c.get("/api/chat", headers=h)).json())["messages"] == []     # still signed in, chat empty
     use(site, f)
-
-
-def test_news_from_n8n_reaches_her(site):
-    async def f(c):
-        assert (await c.post("/n8n/event", json={"text": "He won\nthe match"}, headers=TOKEN)).status == 200
-        assert (await c.post("/n8n/event", json={"text": " "}, headers=TOKEN)).status == 400
-        assert (await (await c.get("/n8n/status", headers=TOKEN)).json())["stage"] == "stranger"
-    use(site, f)
-    assert "He won the match" in site[0].brain.scene()
-
-
-def test_she_writes_about_news_once_they_know_each_other():
-    e = make(3); chat(e, 25, GOOD)
-    e.store.x("INSERT INTO events(ts,text) VALUES(?,?)", clock.now(), "He won the match")
-    go(advance(e, 30 * 3600, step=120))
-    assert e.store.q("SELECT used FROM events")[0]["used"] == 1 and any("SHE writes first" in p and "He won the match" in p for p in e.brain.llm.prompts)
 
 
 def test_people_unlock_with_closeness():
@@ -143,22 +124,16 @@ def test_first_version_database_is_upgraded_without_losing_anything(tmp_path):
     life = json.loads((ROOT / "db/seed/life.json").read_text())
     d.execute("INSERT INTO memories(ts,kind,text,told) VALUES(0,'life',?,1)", (life[0]["text"],)); d.commit(); d.close()
     s = Store(p); s.seed(); s.seed()
-    assert s.version() == 2 and s.q("SELECT via FROM messages")[0]["via"] == "telegram"
+    assert s.version() == 3 and s.q("SELECT via FROM messages")[0]["via"] == "telegram"
     assert s.q("SELECT 1 FROM memories WHERE text='He is a teacher'") and len(s.q("SELECT * FROM people")) == 11
     assert len(s.q("SELECT * FROM memories WHERE kind='life'")) == len(life) and s.q("SELECT told FROM memories WHERE text=?", life[0]["text"])[0]["told"] == 1
 
 
 def test_failed_migration_changes_nothing(tmp_path):
     s = Store(tmp_path / "t.db"); m = tmp_path / "m"; m.mkdir()
-    (m / "003_bad.sql").write_text("CREATE TABLE extra(a); INSERT INTO nowhere VALUES(1);")
+    (m / "900_bad.sql").write_text("CREATE TABLE extra(a); INSERT INTO nowhere VALUES(1);")
     with pytest.raises(sqlite3.Error): s.migrate(m)
-    assert s.version() == 2 and not s.q("SELECT 1 FROM sqlite_master WHERE name='extra'")
-
-
-def test_n8n_workflows_are_valid():
-    for f in (ROOT / "n8n").glob("*.json"):
-        w = json.loads(f.read_text()); names = {n["name"] for n in w["nodes"]}
-        assert set(w["connections"]) <= names and all(t["node"] in names for c in w["connections"].values() for o in c["main"] for t in o)
+    assert s.version() == 3 and not s.q("SELECT 1 FROM sqlite_master WHERE name='extra'")
 
 
 def test_voice_note_encoding():

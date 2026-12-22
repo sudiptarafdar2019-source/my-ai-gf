@@ -9,7 +9,7 @@ CREATE TABLE feelings(
   trust REAL NOT NULL, comfort REAL NOT NULL, attraction REAL NOT NULL, respect REAL NOT NULL, hurt REAL NOT NULL);
 CREATE INDEX feelings_ts ON feelings(ts);
 
--- News that n8n tells her. used = she has already written to you about it.
+-- Outside news. Removed again in 003.
 CREATE TABLE events(id INTEGER PRIMARY KEY, ts REAL NOT NULL, text TEXT NOT NULL, used INTEGER NOT NULL DEFAULT 0);
 
 -- Phones that get a notification when she writes.

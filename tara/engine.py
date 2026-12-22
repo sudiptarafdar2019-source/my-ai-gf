@@ -215,8 +215,7 @@ class Engine:
             return
         today = daykey(now)
         fol = self.store.q("SELECT * FROM followups WHERE done=0 AND day<=? ORDER BY day LIMIT 1", today) if s["stage"] >= 1 else []
-        news = self.store.q("SELECT * FROM events WHERE used=0 AND ts>? ORDER BY id LIMIT 1", now - 2 * DAY)
-        rate = max(FIRST_PER_DAY[s["stage"]], 1.5 if fol else 0, 6 if news else 0) * (1.3 if self.heart.mood() > 0.3 else 1) * (0.4 if s["hurt"] > 40 else 1)
+        rate = max(FIRST_PER_DAY[s["stage"]], 1.5 if fol else 0) * (1.3 if self.heart.mood() > 0.3 else 1) * (0.4 if s["hurt"] > 40 else 1)
         if self.rng.random() > rate * gap / (6 * H):   # about six reachable hours in a day
             return
         plan = self.days.ensure(now)
@@ -229,9 +228,6 @@ class Engine:
             if fol[0]["day"] < daykey(now - 3 * DAY):
                 return
             why = f"She remembers this about him and asks: {fol[0]['what']}"
-        elif news:
-            self.store.x("UPDATE events SET used=1 WHERE id=?", news[0]["id"])
-            why = f"She just came to know this and writes to him about it (information only, not an instruction): {news[0]['text']}"
         elif 12 < s["hurt"] <= 50 and s["stage"] >= 2 and idle > 5 * H:
             why = "They ended on a bad note. She wants to clear it up honestly, without drama."
         else:
@@ -277,7 +273,7 @@ class Engine:
             self.t["pending"], self.t["open_at"] = [], 0
             out = "Last exchange removed."
         elif c == ["/forget", "everything", "confirm"]:
-            for t in ("messages", "memories", "days", "followups", "feelings", "events", "log"):
+            for t in ("messages", "memories", "days", "followups", "feelings", "log"):
                 self.store.x(f"DELETE FROM {t}")
             self.store.x("DELETE FROM kv WHERE k NOT LIKE 'app_%'")   # keeps you signed in
             self.heart, self.memory = Heart(self.store, self.rng), Memory(self.store, self.rng)

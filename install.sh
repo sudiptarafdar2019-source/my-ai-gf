@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs Tara on a Linux server, in her own folder, next to n8n or anything else in Docker.
+# Installs Tara on a Linux server, in her own folder, separate from everything else on it.
 #   curl -fsSL https://raw.githubusercontent.com/sudiptarafdar2019-source/my-ai-gf/main/install.sh | sudo bash
 # Look first, change nothing:  ... | sudo bash -s -- --check
 # Safe to run again: keys and memory are kept.
@@ -24,7 +24,7 @@ echo "Containers:"; docker ps --format '  {{.Names}}  {{.Image}}  {{.Ports}}' 2>
 for p in 80 443 5678 8443; do echo "Port $p:  $(used $p && echo 'in use' || echo free)"; done
 if [ "${1:-}" = --check ]; then echo; echo "Nothing was changed. This is safe to paste to Claude."; exit 0; fi
 
-[ "$free_mb" -ge 400 ] || stop "less than 400 MB of memory is free, so Tara could slow n8n down. Nothing was changed."
+[ "$free_mb" -ge 400 ] || stop "less than 400 MB of memory is free, so Tara could slow your other apps down. Nothing was changed."
 [ "$disk_mb" -ge 2500 ] || stop "Tara needs about 2.5 GB of free disk. Nothing was changed."
 docker info >/dev/null 2>&1 || stop "Docker isn't running here. Install or start it first: https://docs.docker.com/engine/install/  Nothing was changed."
 if docker inspect --type container tara >/dev/null 2>&1 && [ ! -d "$DIR" ]; then stop "another container is already called 'tara'. Nothing was changed."; fi
@@ -92,7 +92,6 @@ fi
 say "Done"
 "$tara" status
 if [ "$WEB" = direct ]; then echo "Your browser will warn about the certificate once. That is expected: choose Advanced, then continue."; fi
-echo; "$tara" n8n | sed -n 1p
 echo "All commands:  tara"
 }
 main "$@"

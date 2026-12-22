@@ -1,4 +1,4 @@
-"""The web app and the small API for n8n."""
+"""The web app."""
 import hashlib, hmac, re, secrets, ssl, time
 from datetime import datetime, timedelta, timezone
 from ipaddress import ip_address
@@ -35,8 +35,6 @@ class Web:
         app.router.add_get("/api/push", self.push_key)
         app.router.add_post("/api/push", self.push_add)
         app.router.add_get(r"/api/voice/{name:\d+\.ogg}", self.voice)
-        app.router.add_get("/n8n/status", self.status)
-        app.router.add_post("/n8n/event", self.event)
 
     # ---- who may come in
     def sign(self, until):
@@ -51,8 +49,6 @@ class Web:
     async def guard(self, r, handler):
         if r.path.startswith("/api/") and not self.signed_in(r):
             return web.json_response({"error": "sign in"}, status=401)
-        if r.path.startswith("/n8n/") and not (Settings.api_token and hmac.compare_digest(r.headers.get("X-Tara-Token", "").encode(), Settings.api_token.encode())):
-            return web.json_response({"error": "wrong or missing X-Tara-Token"}, status=401)
         res = await handler(r)
         res.headers.update(SAFE)
         return res
@@ -145,22 +141,6 @@ class Web:
         if not f.is_file():
             raise web.HTTPNotFound()
         return web.FileResponse(f, headers={"Content-Type": "audio/ogg"})
-
-    # ---- n8n
-    async def status(self, r):
-        s = self.e.heart.s
-        last = self.store.q("SELECT who,ts FROM messages ORDER BY id DESC LIMIT 1")
-        return web.json_response({"stage": STAGES[s["stage"]], "paused": s["paused"], "ai_cost_usd": round(self.store.get("cost", 0), 3),
-                                  "problem": self.e.last_error or None, "last_message_by": last[0]["who"] if last else None,
-                                  "last_message_at": clock.dt(last[0]["ts"]).isoformat() if last else None})
-
-    async def event(self, r):
-        text = " ".join(str((await self.body(r)).get("text", "")).split())[:300]
-        if not text:
-            raise web.HTTPBadRequest(text="text is empty")
-        self.store.x("INSERT INTO events(ts,text) VALUES(?,?)", clock.now(), text)
-        return web.json_response({"ok": True})
-
 
 def make_cert():
     """A private certificate for https://IP:8443, used when there is no public https address."""

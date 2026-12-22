@@ -1,5 +1,5 @@
 """Asks for the keys on the server itself, so they never pass through a chat or a repository."""
-import getpass, os, re, secrets, sys
+import getpass, os, re, sys
 from .config import Settings
 
 PATH = Settings.data / ".env"
@@ -8,7 +8,6 @@ MAIN = [
     ("APP_PASSWORD", "Choose a password for the web app (10 or more letters or numbers, no spaces)", True, r"[^\s\"'#=]{10,100}", True),
     ("HIS_NAME", "Your first name", False, r"[^\"'#=]{1,40}", True),
     ("SARVAM_API_KEY", "Sarvam key for Hindi voice notes (optional)", True, r"\S+", False),
-    ("N8N_WEBHOOK_URL", "n8n webhook to call when she writes (optional)", False, r"https?://\S+", False),
 ]
 TELEGRAM = [
     ("TG_API_ID", "api_id of HER account, from my.telegram.org", False, r"\d{4,12}", True),
@@ -31,8 +30,6 @@ def write(values):
 def ask(questions, only_missing=False):
     Settings.data.mkdir(parents=True, exist_ok=True)
     values = read()
-    values.setdefault("API_TOKEN", secrets.token_hex(24))
-    write(values)
     todo = [q for q in questions if not (only_missing and (values.get(q[0]) or not q[4] and q[0] in values))]
     if not todo:
         return

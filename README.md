@@ -1,6 +1,6 @@
 # Tara
 
-A private AI companion with a past, a family, moods, a memory and her own daily life. She runs on your own server, in one container, beside n8n. You talk to her in a web app on your phone and, if you like, on Telegram.
+A private AI companion with a past, a family, moods, a memory and her own daily life. She runs on your own server, in one container. You talk to her in a web app on your phone and, if you like, on Telegram.
 
 She is a fictional adult, the romance is never explicit, and she says she is an AI if you sincerely ask.
 
@@ -12,7 +12,7 @@ curl -fsSL https://raw.githubusercontent.com/sudiptarafdar2019-source/my-ai-gf/m
 
 It needs Linux with Docker, 400 MB of free memory and 2.5 GB of disk. To look at the server without changing anything, add `-s -- --check` after `bash`.
 
-Everything goes into `/opt/tara`. n8n and other containers are not changed. The installer asks for an OpenRouter key, a password for the web app and your first name.
+Everything goes into `/opt/tara`. Nothing else on the server is changed. The installer asks for an OpenRouter key, a password for the web app and your first name.
 
 **Address.** If ports 80 and 443 are free, you get a real https address such as `https://1-2-3-4.sslip.io`. Otherwise it is `https://YOUR_IP:8443` with a private certificate, which works but can't send phone notifications. To use your own domain, point it at the server and put `TARA_DOMAIN=tara.example.com` before `bash`.
 
@@ -28,7 +28,7 @@ It saves her memory, upgrades the database and starts the new version. If anythi
 
 ## Commands
 
-Type `sudo tara` to see them all: `setup`, `telegram`, `practice`, `status`, `logs`, `backup`, `n8n`, `stop`, `start`, `uninstall`.
+Type `sudo tara` to see them all: `setup`, `telegram`, `practice`, `status`, `logs`, `backup`, `stop`, `start`, `uninstall`.
 
 In the chat you can also type `/pause`, `/resume`, `/quiet 23 8`, `/status`, `/scores`, `/forget last` and `/forget everything confirm`. She never sees these.
 
@@ -41,9 +41,8 @@ In the chat you can also type `/pause`, `/resume`, `/quiet 23 8`, `/status`, `/s
 | `tara/brain.py` | Her personality and how she writes |
 | `tara/heart.py` | Feelings, stages, and how she says yes or no. No AI here |
 | `tara/engine.py` | When she reads, replies and writes first |
-| `tara/web.py`, `web/` | The app and the n8n connection |
+| `tara/web.py`, `web/` | The app |
 | `tara/telegram.py` | Her own Telegram account (optional) |
-| `n8n/` | Ready-made n8n workflows |
 | `data/` | On the server only: her memory, your keys, daily backups. Never share it |
 
 To change the database, add a new file such as `db/migrations/003_name.sql`. Never edit one that has already been released.

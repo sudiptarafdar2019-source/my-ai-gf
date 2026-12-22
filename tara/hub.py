@@ -1,10 +1,7 @@
 """Her hands: carries what she does to the web app and to Telegram. She answers wherever he last wrote."""
-import asyncio, logging, time
-import httpx
-from .config import Settings, clock
+import asyncio, time
+from .config import clock
 from .push import Push
-
-log = logging.getLogger("tara")
 
 
 class Hub:
@@ -58,15 +55,6 @@ class Hub:
             await send(b)
         elif time.time() - self.watched_at > 6:          # the app isn't open on his screen
             self.later(self.push.send(preview))
-        if Settings.n8n_webhook:
-            self.later(self.tell_n8n(preview))
-
-    async def tell_n8n(self, text):
-        try:
-            async with httpx.AsyncClient(timeout=8) as c:
-                (await c.post(Settings.n8n_webhook, json={"event": "tara_wrote", "text": text, "at": clock.dt().isoformat()})).raise_for_status()
-        except httpx.HTTPError as e:
-            log.warning("n8n didn't take the message: %s", type(e).__name__)
 
     async def system(self, t):
         """Answers to commands such as /status. Not part of the chat."""

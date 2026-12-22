@@ -31,8 +31,6 @@ class Settings:
     model_think = env("MODEL_THINK", "anthropic/claude-haiku-5.5")
     model_backup = env("MODEL_BACKUP", "deepseek/deepseek-v4.1-flash")
     app_password = env("APP_PASSWORD")        # opens the web app
-    api_token = env("API_TOKEN")              # n8n uses this
-    n8n_webhook = env("N8N_WEBHOOK_URL")      # called when she writes (optional)
     public_url = env("PUBLIC_URL")            # set by install.sh
     version = env("TARA_VERSION", "dev")
     sarvam_key = env("SARVAM_API_KEY")
