@@ -32,7 +32,10 @@ function add(m) {
   const b = el("div", `msg ${m.who}${m.who !== lastWho ? " turn" : ""}`);
   lastWho = m.who;
   if (m.media) { const a = el("audio"); a.controls = true; a.preload = "none"; a.src = "/api/voice/" + m.media; b.append(a); }
-  else b.append(m.text);
+  else m.text.split(/(https?:\/\/[^\s<>"')\]]+)/).forEach((part, i) => {
+    if (i % 2 === 0) return b.append(part);
+    const a = el("a", "", part.replace(/^https?:\/\/(www\.)?/, "").slice(0, 45)); a.href = part; a.target = "_blank"; a.rel = "noopener noreferrer"; b.append(a);
+  });
   const t = el("time", "", clock(m.ts));
   if (m.who === "him") { const tick = el("i", "", "✓✓"); tick.dataset.id = m.id; t.append(tick); }
   b.append(t);
@@ -65,7 +68,8 @@ async function poll() {
     seen = d.seen; ticks();
     paused = d.paused; $("pause").textContent = paused ? "Wake Tara up again" : "Pause Tara";
     $("state").textContent = paused ? "paused" : { typing: "typing…", recording: "recording…", online: "online" }[d.state]
-      || (d.last_seen ? `last seen ${dayName(d.last_seen).toLowerCase()} ${clock(d.last_seen)}` : "");
+      || [d.doing, d.last_seen && `last seen ${dayName(d.last_seen).toLowerCase()} ${clock(d.last_seen)}`].filter(Boolean).join(" · ");
+    $("problem").hidden = !d.problem; $("problem").textContent = d.problem ? "Tara can't answer right now. " + d.problem : "";
     if (atEnd || d.notices.length) list.scrollTop = list.scrollHeight;
   } catch (e) {
     if (e.message !== "signed out") $("state").textContent = "no connection";

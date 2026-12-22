@@ -17,6 +17,9 @@ elif cmd == "telegram":
 elif cmd == "telegram-login":
     from .telegram import login
     asyncio.run(login())
+elif cmd == "check":
+    from .check import check
+    asyncio.run(check())
 elif cmd == "practice":
     from .simulate import main
     asyncio.run(main())
@@ -30,4 +33,4 @@ elif cmd in ("migrate", "backup"):
     else:
         print(store.backup(sys.argv[2] if len(sys.argv) > 2 else None))
 else:
-    print("Commands: run, setup, telegram, telegram-login, practice, migrate, backup")
+    print("Commands: run, setup, telegram, telegram-login, check, practice, migrate, backup")

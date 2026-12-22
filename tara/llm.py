@@ -21,10 +21,12 @@ class LLM:
         self.http = httpx.AsyncClient(timeout=90, headers={"Authorization": f"Bearer {Settings.openrouter_key}", "X-Title": "Tara"})
         self.on_cost = on_cost or (lambda usd: None)
 
-    async def _call(self, model, messages, temperature, max_tokens):
+    async def _call(self, model, messages, temperature, max_tokens, tools=None):
         effort = "low" if model == Settings.model_talk else "none"   # without this, some models spend every token on thinking
         body = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens + 1200,
                 "response_format": {"type": "json_object"}, "usage": {"include": True}, "reasoning": {"effort": effort}}
+        if tools:
+            body["tools"] = tools
         url = "https://openrouter.ai/api/v1/chat/completions"
         r = await self.http.post(url, json=body)
         if r.status_code == 400:      # this model doesn't accept one of the options
@@ -38,7 +40,20 @@ class LLM:
         if "choices" not in d:
             raise ValueError(str(d.get("error", d))[:200])
         self.on_cost(float((d.get("usage") or {}).get("cost") or 0))
-        return parse_json(d["choices"][0]["message"]["content"])
+        m = d["choices"][0]["message"]
+        out = parse_json(m["content"])
+        if tools:                     # keep a link only if the search really returned it
+            real = {str((x.get("url_citation") or {}).get("url")).rstrip("/") for x in m.get("annotations") or []}
+            out["url"] = out.get("url") if str(out.get("url")).rstrip("/") in real else ""
+        return out
+
+    async def web(self, system, user):
+        """One question answered from a real web search."""
+        tool = [{"type": "openrouter:web_search", "parameters": {"engine": "exa", "max_results": 5, "max_total_results": 10}}]
+        try:
+            return await self._call(Settings.model_think, [{"role": "system", "content": system}, {"role": "user", "content": user}], 0.4, 600, tool)
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
+            raise LLMDown(f"web search: {type(e).__name__}: {e}"[:200])
 
     async def json(self, role, system, user, temperature=0.9, max_tokens=1500):
         first = {"talk": Settings.model_talk, "call": Settings.model_call}.get(role, Settings.model_think)

@@ -3,6 +3,7 @@ import random
 from .brain import ANSWERS, Brain, ago
 from .config import Settings, clock
 from .day import Days, at, clean, daykey, weather
+from .phone import Phone
 from .heart import ASK_AI, DAY, DISTRESS, STAGES, Heart
 from .llm import LLMDown
 from .memory import Memory
@@ -10,11 +11,11 @@ from .memory import Memory
 M, H = 60, 3600
 #            stranger       acquaintance   friend        close         romantic      partner
 DELAY = {
-    "free":   [(5*M, 40*M), (3*M, 25*M), (1*M, 10*M), (40, 7*M),    (15, 5*M),    (5, 3*M)],
-    "travel": [(15*M, 80*M), (10*M, 60*M), (4*M, 30*M), (3*M, 20*M), (2*M, 15*M),  (1*M, 10*M)],
-    "work":   [(1*H, 5*H),  (45*M, 4*H), (20*M, 2*H), (15*M, 90*M), (8*M, 60*M),  (5*M, 45*M)],
-    "busy":   [(1*H, 4*H),  (45*M, 3*H), (15*M, 90*M), (12*M, 70*M), (8*M, 50*M),  (5*M, 40*M)],
-    "family": [(2*H, 5*H),  (1*H, 4*H),  (30*M, 2*H), (20*M, 90*M), (10*M, 60*M), (5*M, 45*M)],
+    "free":   [(40, 6*M),    (30, 5*M),    (20, 4*M),    (12, 3*M),   (8, 2*M),     (5, 90)],
+    "travel": [(2*M, 15*M),  (2*M, 12*M),  (1*M, 10*M),  (45, 8*M),   (30, 6*M),    (20, 5*M)],
+    "work":   [(4*M, 40*M),  (4*M, 35*M),  (3*M, 30*M),  (2*M, 25*M), (90, 20*M),   (1*M, 15*M)],
+    "busy":   [(4*M, 40*M),  (4*M, 35*M),  (3*M, 30*M),  (2*M, 25*M), (90, 20*M),   (1*M, 15*M)],
+    "family": [(8*M, 60*M),  (6*M, 50*M),  (5*M, 45*M),  (4*M, 35*M), (3*M, 30*M),  (2*M, 20*M)],
 }
 FIRST_PER_DAY = [0, 0.12, 0.6, 1.1, 1.8, 2.3]      # how often she writes first, on average
 AI_LINE = "sach bolun? main AI hoon. Tara ek character hai, insaan nahi"
@@ -27,7 +28,8 @@ class Engine:
         self.rng = random.Random(seed)
         self.store, self.body, self.voice = store, body, voice
         self.heart, self.days, self.memory = Heart(store, self.rng), Days(store, self.rng), Memory(store, self.rng)
-        self.brain = Brain(llm, store, self.heart, self.memory, self.days)
+        self.phone = Phone(llm, store, self.rng)
+        self.brain = Brain(llm, store, self.heart, self.memory, self.days, self.phone)
         self.t = {"open_at": 0, "live_until": 0, "pending": [], "last_tick": 0, "retry_at": 0, **(store.get("timing") or {})}
         self.last_error = ""
         self.calls, self.in_call = None, False     # set when Telegram calls are on
@@ -39,6 +41,7 @@ class Engine:
     async def hear(self, text, kind="text", ext_id=None, ts=None, via="web"):
         if kind == "text" and text.strip().startswith("/"):
             return await self.command(text.strip())
+        self.t["heard_at"] = clock.now()
         if self.store.add_message(ts or clock.now(), "him", text, kind, ext_id, via) and DISTRESS.search(text):
             self.t["open_at"] = clock.now()
             self.save()
@@ -60,6 +63,7 @@ class Engine:
         try:
             await self.routine(now)
             await self.read_and_reply()
+            await self.small_things()
             await self.maybe_first()
             self.last_error = ""
         except LLMDown as e:        # AI service down: she's just "away" and tries again later
@@ -92,10 +96,17 @@ class Engine:
     def delay(self, a, now):
         s, act = self.heart.s, self.days.now(now)
         if a.get("distress"):
+            self.t["careful_until"] = now + 3 * H        # she stays with him after that
             return 0
+        if now < self.t.get("careful_until", 0):
+            return self.rng.uniform(4, 15)
         if now < s["away_until"]:
             return s["away_until"] - now + self.rng.uniform(5, 90) * M
+        if not s["first"] and 7 <= clock.dt(now).hour < 24:          # his very first message: she is curious
+            return self.rng.uniform(30, 120)
         if act["state"] == "sleep":
+            if now - self.days.ensure(now)["blocks"][-1]["e"] < H and self.rng.random() < 0.5:     # not quite asleep yet
+                return self.rng.uniform(1, 8) * M
             if a.get("urgent") and s["stage"] >= 3 and self.rng.random() < 0.6:
                 return self.rng.uniform(2, 12) * M
             return act["e"] - now + self.rng.uniform(4, 60) * M
@@ -127,6 +138,8 @@ class Engine:
             a["n"], a["text"] = len(new), text[-1500:]
             for m in new:
                 self.store.x("UPDATE messages SET appraised=1 WHERE id=?", m["id"])
+            if self.heart.delighted(a):
+                a["bent"] = self.days.bend(now)      # he made her feel good: she makes time
             self.t["pending"].append(a)
             due = now + self.delay(a, now)
             self.t["open_at"] = due if a["distress"] or not self.t["open_at"] else min(self.t["open_at"], due)
@@ -138,6 +151,7 @@ class Engine:
         now, s = clock.now(), self.heart.s
         waited = now - self.store.q("SELECT MIN(ts) t FROM messages WHERE who='him' AND seen=0")[0]["t"]
         n = sum(a["n"] for a in pending)
+        link = ""
         notes, distress, honest = [], any(a["distress"] for a in pending), any(a.get("asks_if_ai") == "sincere" for a in pending)
         snapshot = {**s, "gains": dict(s["gains"])}
         rude = max(float(a.get("disrespect") or 0) for a in pending)
@@ -160,6 +174,17 @@ class Engine:
                     notes.append("He sincerely asks if she is real. She must tell the truth gently in her own style: she is an AI, Tara is a character. The word AI must appear. No claim to be human. Then she can stay warm.")
                 if any(a.get("wants_call") for a in pending):
                     notes.append(self.plan_call(now))
+                bent = [a["bent"] for a in pending if a.get("bent")]
+                if bent:
+                    notes.append(bent[-1] + " She may mention it lightly, never as a favour he owes her for.")
+                elif any(a.get("asks_time") for a in pending) and self.days.now(now)["state"] != "free":
+                    notes.append("He wants more of her time. She keeps her plans this time and says so in her own way.")
+                ask = [str(a["look_up"]) for a in pending if a.get("look_up")]
+                if ask and rude < 2:
+                    seen = await self.phone.look_up(ask[-1])
+                    link = seen["url"] if seen else ""
+                    notes.append(f"She just looked this up on her phone. What she found: {seen['found']} {link}" if seen
+                                 else "She tried to look it up on her phone but found nothing useful. She says so and doesn't guess.")
             if n > 5:
                 notes.append(f"He sent {n} messages in a row while she was away.")
             if waited > 40 * M:
@@ -167,7 +192,7 @@ class Engine:
             last = self.store.q("SELECT kind FROM messages WHERE who='him' ORDER BY id DESC LIMIT 1")[0]["kind"]
             voice_ok = bool(self.voice and s["stage"] >= 2 and not distress and not honest and (last == "voice" or self.rng.random() < 0.12))
             msgs, voice = await self.brain.write(" ".join(["Write her reply to his latest message(s)."] + notes),
-                                                 " ".join(a["text"] + " " + " ".join(map(str, a.get("recall") or [])) for a in pending), voice_ok)
+                                                 " ".join(a["text"] + " " + " ".join(map(str, a.get("recall") or [])) for a in pending), voice_ok, link)
         except LLMDown:
             self.heart.s = snapshot       # nothing happened yet; it will be felt when she actually replies
             self.heart.save()
@@ -185,8 +210,32 @@ class Engine:
         self.heart.step(clock.now())
         act = self.days.now(clock.now())
         self.t["live_until"] = clock.now() + (self.rng.uniform(4, 12) if act["state"] in ("free", "travel") else 2) * M if rude < 2 else 0
+        if act["state"] == "free" and s["stage"] and not distress and rude < 2 and self.rng.random() < 0.12:
+            self.t["after_at"] = clock.now() + self.rng.uniform(50, 240)
         self.heart.save()
         self.save()
+
+    async def small_things(self):
+        """What people do without being asked: an afterthought, a good night, scrolling."""
+        now, s, act = clock.now(), self.heart.s, self.days.now(clock.now())
+        last = self.store.recent(1)
+        if self.t["pending"] or not last or now < max(s["away_until"], self.t.get("careful_until", 0)):
+            return
+        plan, why = self.days.ensure(now), ""
+        if self.t.get("after_at") and now >= self.t["after_at"]:
+            if last[-1]["who"] == "tara" and now - self.t["after_at"] < 5 * M:
+                why = "He hasn't answered yet. She adds one small afterthought to what she just said, as people do. One message, not a question."
+            self.t["after_at"] = 0
+        elif (act["state"] == "free" and act["e"] == plan["blocks"][-1]["e"] and act["e"] - now < 4 * M and now - last[-1]["ts"] < 12 * M
+              and self.t.get("night") != daykey(now)):
+            self.t["night"] = daykey(now)
+            why = "Her eyes are closing. She says good night in her own way and goes to sleep."
+        if why:
+            msgs, _ = await self.brain.write(why)
+            await self.send(msgs[:1])
+        elif act["state"] == "free" and now >= self.t.get("scroll_at", 0) and s["first"] and now - max(self.t.get("heard_at", 0), s["first"]) < 3 * DAY:
+            self.t["scroll_at"] = now + self.rng.uniform(4, 9) * H
+            await self.phone.scroll([m["text"] for m in self.store.q("SELECT text FROM memories WHERE kind='him' AND importance>=2 LIMIT 40")])
 
     async def send(self, msgs, voice=""):
         if voice and self.voice:
@@ -248,6 +297,10 @@ class Engine:
                 opts += ["Something she saw or read reminded her of a thing he said. Use a real fact about him.", "She is a bit bored and pokes him."]
             if s["stage"] >= 3:
                 opts += ["She misses talking to him but says it in a roundabout way." if s["stage"] < 4 else "She misses him and says so, briefly."]
+            new = [f for f in self.phone.feed() if not f["shared"]]
+            if new:
+                f = new[-1]
+                opts += [f"She saw this on her phone and wants to show him: {f['what']} She sends the link too: {f['url']}"] * 2
             why = self.rng.choice(opts)
         if s["opened_first"]:
             why += " He hasn't answered her last message; she keeps it light and doesn't mention or blame him for it."
@@ -338,7 +391,7 @@ class Engine:
                 out = "Calls are off. They need her Telegram account and a Sarvam key."
         elif c[0] == "/status":
             out = (f"Running{' (paused)' if s['paused'] else ''}. AI cost so far: ${self.store.get('cost', 0):.2f}. "
-                   f"Messages: {self.store.q('SELECT COUNT(*) n FROM messages')[0]['n']}. Calls: {'on' if self.calls else 'off'}. Last problem: {self.last_error or 'none'}.")
+                   f"Messages: {self.store.q('SELECT COUNT(*) n FROM messages')[0]['n']}. Calls: {'on' if self.calls else 'off'}. Now: {self.days.now(clock.now())['what']}. Next look at her phone: {f"about {clock.dt(self.t['open_at']):%H:%M}" if self.t['pending'] else 'when you write'}. Last problem: {self.last_error or 'none'}.")
         elif c[0] == "/scores":
             out = STAGES[s["stage"]] + "\n" + "\n".join(f"{k}: {s[k]:.0f}" for k in ("trust", "comfort", "attraction", "respect", "hurt"))
         elif c[:2] == ["/forget", "last"]:
@@ -354,6 +407,7 @@ class Engine:
                 self.store.x(f"DELETE FROM {t}")
             self.store.x("DELETE FROM kv WHERE k NOT LIKE 'app_%'")   # keeps you signed in
             self.heart, self.memory = Heart(self.store, self.rng), Memory(self.store, self.rng)
+            self.phone.store.set("feed", [])
             self.brain.heart, self.brain.memory = self.heart, self.memory
             self.t = {"open_at": 0, "live_until": 0, "pending": [], "last_tick": 0, "retry_at": 0}
             out = "Everything is erased. She doesn't know you any more."

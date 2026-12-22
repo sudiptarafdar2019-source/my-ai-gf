@@ -37,7 +37,9 @@ address() { [ "$WEB" = https ] && echo "https://$HOST" || echo "https://${HOST:-
 
 case "${1:-help}" in
   setup)    ask setup ${2:-} && up && healthy >/dev/null && echo "Tara is running. Open: $(address)";;
-  telegram) ask telegram && docker rm -f tara >/dev/null 2>&1; ask telegram-login; up && healthy >/dev/null && docker logs --tail 5 tara;;
+  telegram) trap : INT HUP      # if you stop half way, she still starts again
+            ask telegram && docker rm -f tara >/dev/null 2>&1; ask telegram-login; up && healthy >/dev/null && docker logs --tail 5 tara;;
+  check)    once check; docker ps -a --filter name='^tara$' --format 'Program: {{.Status}}'; docker logs --tail 400 tara 2>&1 | grep -iE 'telegram|calls are' | tail -2;;
   practice) ask practice;;
   start|restart) up && healthy && echo "Tara is running. Open: $(address)";;
   stop)     docker rm -f tara tara-web >/dev/null 2>&1; echo "Stopped. Her memory is safe in $DIR/data.";;
@@ -51,6 +53,7 @@ case "${1:-help}" in
 tara setup       change keys, password or your name
 tara telegram    connect her own Telegram account, for chat and calls
 tara practice    practice chat with fast-forward, separate from the real one
+tara check       test every service: AI, web search, voice
 tara status      is she running, and at which address
 tara logs        what went wrong
 tara start | stop | restart

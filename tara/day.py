@@ -121,5 +121,40 @@ class Days:
             if ts < x["e"]:
                 return x
 
+    def bend(self, ts):
+        """She changes her plans for him: a break, a later dinner, a later night. At most three times a day. Returns what she did, or ''."""
+        p, act, u = self.ensure(ts), self.now(ts), self.rng.uniform
+        b, day, note = p["blocks"], daykey(ts), ""
+        act = next((x for x in b if x == act), act)       # the same block inside this plan, so changes are saved
+        if p.get("bent", 0) >= 3:
+            return ""
+        latest = at(day, "02:15")
+        after = [x for x in b if x["s"] > ts]
+        if act["state"] == "sleep":
+            if b[-1]["e"] <= ts < min(b[-1]["e"] + 5400, latest):
+                b.append({"s": ts, "e": min(latest, ts + u(20, 45) * 60), "what": "awake in bed, texting him instead of sleeping", "state": "free"})
+                note = "She was already in bed with the light off, but stays up a little for him."
+        elif act["state"] in ("work", "busy", "family"):
+            left = act["e"] - ts
+            if left > 900 and self.rng.random() < {"work": 0.8, "busy": 0.9, "family": 0.65}[act["state"]]:
+                i, stop = b.index(act), ts + min(left - 120, u(12, 25) * 60)
+                b[i:i + 1] = [{**act, "e": ts}, {"s": ts, "e": stop, "what": f"a short break from this: {act['what']}", "state": "free"}, {**act, "s": stop}]
+                note = f"She was in the middle of this: {act['what']}. She took a short break to talk to him."
+        elif act["state"] == "free" and not after and act["e"] - ts < 4500 and act["e"] < latest:
+            act["e"] = min(latest, act["e"] + u(30, 60) * 60)
+            note = "It is late and she planned to sleep soon, but she stays up longer for him."
+        elif act["state"] == "free" and after and after[0]["state"] in ("busy", "family") and after[0]["s"] - ts < 2400 and after[0]["e"] - after[0]["s"] > 1800:
+            nxt = after[0]
+            wait = min(u(15, 35) * 60, nxt["e"] - nxt["s"] - 900)
+            if act in b:
+                act["e"] = nxt["s"] + wait
+            nxt["s"] += wait
+            note = f"She should start this soon: {nxt['what']}. She pushed it back a little to keep talking to him."
+        if note:
+            p["bent"] = p.get("bent", 0) + 1
+            p["blocks"] = [x for x in b if x["e"] > x["s"]]
+            self.save(day, p)
+        return note
+
     def festival(self, day):
         return FESTIVALS.get(day) or FESTIVALS.get(day[5:]) or ""

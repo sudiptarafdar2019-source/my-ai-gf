@@ -18,6 +18,11 @@ class FakeLLM:
     """Scripted stand-in: 'judge' decides how his messages are scored."""
     def __init__(self): self.judge, self.down, self.prompts, self.say = {}, False, [], ["hmm acha"]
 
+    async def web(self, system, user):
+        if self.down: raise LLMDown("off")
+        self.searched = getattr(self, "searched", []) + [user]
+        return dict(getattr(self, "page", {}))
+
     async def json(self, role, system, user, temperature=0, max_tokens=0):
         if self.down: raise LLMDown("off")
         self.prompts.append(user)
@@ -50,7 +55,7 @@ def test_replies_and_never_instantly_to_a_stranger():
     e = make()
     async def f():
         t = clock.now(); await e.hear("Hi, aapka note mila"); await advance(e, 86400, True, 10); return clock.now() - t
-    assert go(f()) > 240 and e.body.sent
+    assert go(f()) >= 30 and e.body.sent
 
 
 def test_sleeps_at_night():

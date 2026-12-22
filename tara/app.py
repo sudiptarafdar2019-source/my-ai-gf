@@ -19,6 +19,10 @@ async def run():
     llm = LLM(on_cost=lambda usd: store.set("cost", store.get("cost", 0) + usd))
     voice = Voice() if Settings.sarvam_key else None
     eng = Engine(store, llm, hub, voice)
+    if store.get("version") != Settings.version:
+        store.set("version", Settings.version)
+        if eng.t["pending"] and clock.now() >= eng.heart.s["away_until"]:      # after an update nobody waits on the old timing
+            eng.t["open_at"] = min(eng.t["open_at"], clock.now() + 60)
     await serve(eng, hub)
     log.info("The web app is open.")
     if Settings.tg_api_id and Settings.tg_api_hash and Settings.owner:

@@ -104,6 +104,14 @@ class Heart:
                      *(s[k] for k in ("trust", "comfort", "attraction", "respect", "hurt")))
         self.save()
 
+    def delighted(self, a):
+        """Did he make her feel good enough to change her plans for him?"""
+        s, g = self.s, lambda k: clamp(float(a.get(k) or 0), 0, 3)
+        if a.get("distress") or g("disrespect") or g("pressure") >= 2 or s["hurt"] > 15 or s["paused"]:
+            return False
+        joy = g("kindness") + g("humor") + g("effort") + g("honesty") + (3 if a.get("remembered") else 0) + max(0, float(a.get("valence") or 0))
+        return joy >= 5.5 - 0.6 * s["stage"] - (1.5 if a.get("asks_time") else 0)
+
     # ---- the relationship
     def ready(self, stage, slack=0, now=None):
         n, s = NEED[stage], self.s

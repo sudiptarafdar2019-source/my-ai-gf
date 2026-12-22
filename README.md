@@ -39,7 +39,7 @@ She answers your calls and agrees to call you only once you are close friends, a
 
 ## Commands
 
-Type `sudo tara` to see them all: `setup`, `telegram`, `practice`, `status`, `logs`, `backup`, `stop`, `start`, `uninstall`.
+Type `sudo tara` to see them all: `setup`, `telegram`, `check`, `practice`, `status`, `logs`, `backup`, `stop`, `start`, `uninstall`.
 
 In the chat you can also type `/pause`, `/resume`, `/quiet 23 8`, `/status`, `/testcall`, `/scores`, `/forget last` and `/forget everything confirm`. She never sees these.
 
@@ -53,6 +53,7 @@ In the chat you can also type `/pause`, `/resume`, `/quiet 23 8`, `/status`, `/t
 | `tara/heart.py` | Feelings, stages, and how she says yes or no. No AI here |
 | `tara/engine.py` | When she reads, replies and writes first |
 | `tara/web.py`, `web/` | The app |
+| `tara/phone.py` | Her web searches and the things she finds while scrolling |
 | `tara/telegram.py` | Her own Telegram account, for chat |
 | `tara/calls.py` | Real calls on Telegram, both ways |
 | `data/` | On the server only: her memory, your keys, daily backups. Never share it |
@@ -62,6 +63,7 @@ To change the database, add a new file such as `db/migrations/003_name.sql`. Nev
 ## Good to know
 
 - An automated Telegram user account carries some risk of a ban. Her memory is stored here, so it survives.
+- She looks things up with real web searches, at most 12 a day (about 1 to 2 US cents each). Set `WEB_SEARCHES` in `data/.env` to change it, 0 for off. She reads about videos; she can't watch them.
 - Calls need her Telegram account and a Sarvam key. Each call uses paid AI and voice credit, and ends after about 25 minutes.
 - What is said on a call goes to Sarvam (speech) and OpenRouter (words). The text is kept in her memory; the sound is not saved.
 - Calls use [py-tgcalls](https://github.com/pytgcalls/pytgcalls) (LGPL-3.0).

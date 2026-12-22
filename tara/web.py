@@ -107,7 +107,11 @@ class Web:
         seen = self.store.q("SELECT MAX(id) i FROM messages WHERE who='him' AND seen=1")[0]["i"] or 0
         notices, self.hub.notices = self.hub.notices, []
         return web.json_response({"messages": rows, "seen": seen, "last": self.store.q("SELECT MAX(id) i FROM messages")[0]["i"] or 0,
-                                  "state": self.hub.state, "last_seen": self.store.get("last_seen"), "paused": self.e.heart.s["paused"], "notices": notices})
+                                  "state": self.hub.state, "last_seen": self.store.get("last_seen"), "paused": self.e.heart.s["paused"], "doing": self.doing(), "problem": self.e.last_error, "notices": notices})
+
+    def doing(self):
+        """The short status under her name, like a status in any chat app."""
+        return {"work": "at the café", "family": "with family", "travel": "on the way", "busy": "busy", "sleep": "asleep"}.get(self.e.days.now(clock.now())["state"], "")
 
     async def send(self, r):
         text = str((await self.body(r)).get("text", "")).strip()[:4000]

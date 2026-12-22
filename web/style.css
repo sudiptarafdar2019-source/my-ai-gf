@@ -26,6 +26,8 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 #who small { min-height: 1.25em; opacity: .8; }
 #alerts { font-size: 14px; border: 1px solid #ffffff66; border-radius: 999px; padding: 7px 12px; white-space: nowrap; }
 
+#problem { margin: 0; padding: 10px 16px; background: #7a2e1d; color: #fff; font-size: 14px; overflow-wrap: anywhere; }
+.msg a { color: inherit; text-decoration: underline; }
 #list { flex: 1; overflow-y: auto; padding: 12px; display: flex; flex-direction: column; gap: 3px; }
 #list > :first-child { margin-top: auto; }
 .day { align-self: center; color: var(--quiet); font-size: 13px; padding: 14px 0 6px; }
