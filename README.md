@@ -29,8 +29,9 @@ It saves her memory, upgrades the database and starts the new version. If anythi
 ## Telegram: chat and calls
 
 1. Get a new SIM in your own name and make her a Telegram account with it. Use it by hand for a few days first, so Telegram trusts it.
+   In India, from 1 January 2027 messaging apps must check that the SIM is in the phone. Keep her SIM in a phone that has her Telegram. How this affects server logins is not known yet.
 2. Signed in as her, open [my.telegram.org](https://my.telegram.org), choose API development tools, and note the api_id and api_hash.
-3. Get a key from [sarvam.ai](https://dashboard.sarvam.ai) for her voice and ears.
+3. Get a key from [sarvam.ai](https://indus.sarvam.ai/key-management) for her voice and ears.
 4. On the server run `sudo tara telegram` and answer the questions.
 5. Send her a message, then type `/testcall`. She calls you within seconds, so you can check the sound.
 
