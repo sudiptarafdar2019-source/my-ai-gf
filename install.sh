@@ -71,7 +71,11 @@ set_url
 
 # ---- database, keys, start
 say "Creating or upgrading her database"
-if [ -f "$DIR/data/tara.db" ]; then cp -p "$DIR/data/tara.db" "$DIR/data/before-install-$(date +%Y%m%d-%H%M%S).db"; docker stop tara >/dev/null 2>&1 || true; fi
+if [ -f "$DIR/data/tara.db" ]; then
+  docker stop tara >/dev/null 2>&1 || true
+  docker run --rm -v "$DIR/data:/app/data:Z" tara:current python -c "
+import sqlite3; a=sqlite3.connect('/app/data/tara.db'); b=sqlite3.connect('/app/data/before-install-$(date +%Y%m%d-%H%M%S).db'); a.backup(b); b.close()"
+fi
 docker run --rm -v "$DIR/data:/app/data:Z" tara:current python -m tara migrate
 say "Your keys"
 "$tara" setup --missing || stop "she is installed but not set up yet. Run:  tara setup"

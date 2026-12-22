@@ -21,7 +21,7 @@ up() {
   ports=(-p "127.0.0.1:$LOCAL:8080" -p "$gw:$LOCAL:8080")
   [ "$WEB" = direct ] && ports+=(-p "$PORT:8443")
   docker rm -f tara >/dev/null 2>&1
-  docker run -d --name tara --restart unless-stopped --log-opt max-size=5m --log-opt max-file=2 "${LIMITS[@]}" "${ports[@]}" "$IMAGE" >/dev/null || return 1
+  docker run -d --init --name tara --restart unless-stopped --log-opt max-size=5m --log-opt max-file=2 "${LIMITS[@]}" "${ports[@]}" "$IMAGE" >/dev/null || return 1
   # n8n itself is never changed: Tara joins n8n's network, not the other way round.
   id=$(n8n); if [ -n "$id" ]; then net=$(n8n_net "$id"); [ -n "$net" ] && docker network connect "$net" tara 2>/dev/null; fi
   if [ "$WEB" = https ]; then
