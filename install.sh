@@ -92,6 +92,7 @@ fi
 say "Done"
 "$tara" status
 if [ "$WEB" = direct ]; then echo "Your browser will warn about the certificate once. That is expected: choose Advanced, then continue."; fi
+grep -q '^TG_API_ID=.' "$DIR/data/.env" || echo "For chat and calls on Telegram, make her an account there, then run:  tara telegram"
 echo "All commands:  tara"
 }
 main "$@"

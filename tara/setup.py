@@ -7,12 +7,13 @@ MAIN = [
     ("OPENROUTER_API_KEY", "OpenRouter key (starts with sk-or-)", True, r"sk-or-\S+", True),
     ("APP_PASSWORD", "Choose a password for the web app (10 or more letters or numbers, no spaces)", True, r"[^\s\"'#=]{10,100}", True),
     ("HIS_NAME", "Your first name", False, r"[^\"'#=]{1,40}", True),
-    ("SARVAM_API_KEY", "Sarvam key for Hindi voice notes (optional)", True, r"\S+", False),
+    ("SARVAM_API_KEY", "Sarvam key, for calls and Hindi voice notes (optional)", True, r"\S+", False),
 ]
 TELEGRAM = [
     ("TG_API_ID", "api_id of HER account, from my.telegram.org", False, r"\d{4,12}", True),
     ("TG_API_HASH", "api_hash of HER account", True, r"[0-9a-f]{32}", True),
     ("OWNER", "YOUR OWN Telegram username, without @", False, r"[A-Za-z][A-Za-z0-9_]{3,31}|\d{5,15}", True),
+    MAIN[3],
 ]
 
 

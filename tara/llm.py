@@ -41,7 +41,7 @@ class LLM:
         return parse_json(d["choices"][0]["message"]["content"])
 
     async def json(self, role, system, user, temperature=0.9, max_tokens=1500):
-        first = Settings.model_talk if role == "talk" else Settings.model_think
+        first = {"talk": Settings.model_talk, "call": Settings.model_call}.get(role, Settings.model_think)
         # The long, unchanging system text goes first so providers can cache it.
         msgs = [{"role": "system", "content": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]},
                 {"role": "user", "content": user}]

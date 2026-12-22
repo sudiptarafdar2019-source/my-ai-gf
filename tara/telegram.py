@@ -17,7 +17,7 @@ class TelegramBody:
     """Her hands. 'open' is the moment she really opens the chat, so blue ticks and 'online' are true."""
 
     def __init__(self, client):
-        self.c, self.peer, self.last_in = client, None, 0
+        self.c, self.peer, self.last_in, self.him, self.calls = client, None, 0, 0, None
 
     async def online(self, yes):
         await self.c(functions.account.UpdateStatusRequest(offline=not yes))
@@ -72,6 +72,7 @@ async def connect(eng, llm, voice):
     store, body = eng.store, TelegramBody(client)
     owner = Settings.owner.lstrip("@")
     owner_id = int(owner) if owner.isdigit() else await client.get_peer_id(owner)
+    body.him = owner_id
     saved = store.get("peer")
     if saved:
         body.peer = types.InputPeerUser(*saved)
@@ -100,7 +101,7 @@ async def connect(eng, llm, voice):
 
     @client.on(events.Raw(types.UpdatePhoneCall))
     async def call(u):
-        if isinstance(u.phone_call, types.PhoneCallRequested) and u.phone_call.admin_id == owner_id:
+        if not body.calls and isinstance(u.phone_call, types.PhoneCallRequested) and u.phone_call.admin_id == owner_id:
             await eng.hear("[he called her on Telegram; she didn't pick up]", "call", ext_id=f"call{u.phone_call.id}", via="telegram")
 
     await client.catch_up()

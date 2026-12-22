@@ -49,7 +49,7 @@ case "${1:-help}" in
             echo "Removed. Her memory and your keys are still in $DIR/data.";;
   *) cat <<H
 tara setup       change keys, password or your name
-tara telegram    connect her own Telegram account
+tara telegram    connect her own Telegram account, for chat and calls
 tara practice    practice chat with fast-forward, separate from the real one
 tara status      is she running, and at which address
 tara logs        what went wrong

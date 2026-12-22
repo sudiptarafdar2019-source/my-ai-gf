@@ -1,6 +1,6 @@
 # Tara
 
-A private AI companion with a past, a family, moods, a memory and her own daily life. She runs on your own server, in one container. You talk to her in a web app on your phone and, if you like, on Telegram.
+A private AI companion with a past, a family, moods, a memory and her own daily life. She runs on your own server, in one container. You talk to her in a web app on your phone, and on Telegram, where you can also call each other.
 
 She is a fictional adult, the romance is never explicit, and she says she is an AI if you sincerely ask.
 
@@ -26,11 +26,21 @@ sudo tara update
 
 It saves her memory, upgrades the database and starts the new version. If anything fails, the old version and her memory are put back.
 
+## Telegram: chat and calls
+
+1. Get a new SIM in your own name and make her a Telegram account with it. Use it by hand for a few days first, so Telegram trusts it.
+2. Signed in as her, open [my.telegram.org](https://my.telegram.org), choose API development tools, and note the api_id and api_hash.
+3. Get a key from [sarvam.ai](https://dashboard.sarvam.ai) for her voice and ears.
+4. On the server run `sudo tara telegram` and answer the questions.
+5. Send her a message, then type `/testcall`. She calls you within seconds, so you can check the sound.
+
+She answers your calls and agrees to call you only once you are close friends, and only when she is free. A little later she also calls by herself. She talks to nobody but you.
+
 ## Commands
 
 Type `sudo tara` to see them all: `setup`, `telegram`, `practice`, `status`, `logs`, `backup`, `stop`, `start`, `uninstall`.
 
-In the chat you can also type `/pause`, `/resume`, `/quiet 23 8`, `/status`, `/scores`, `/forget last` and `/forget everything confirm`. She never sees these.
+In the chat you can also type `/pause`, `/resume`, `/quiet 23 8`, `/status`, `/testcall`, `/scores`, `/forget last` and `/forget everything confirm`. She never sees these.
 
 ## Where things are
 
@@ -42,7 +52,8 @@ In the chat you can also type `/pause`, `/resume`, `/quiet 23 8`, `/status`, `/s
 | `tara/heart.py` | Feelings, stages, and how she says yes or no. No AI here |
 | `tara/engine.py` | When she reads, replies and writes first |
 | `tara/web.py`, `web/` | The app |
-| `tara/telegram.py` | Her own Telegram account (optional) |
+| `tara/telegram.py` | Her own Telegram account, for chat |
+| `tara/calls.py` | Real calls on Telegram, both ways |
 | `data/` | On the server only: her memory, your keys, daily backups. Never share it |
 
 To change the database, add a new file such as `db/migrations/003_name.sql`. Never edit one that has already been released.
@@ -50,7 +61,9 @@ To change the database, add a new file such as `db/migrations/003_name.sql`. Nev
 ## Good to know
 
 - An automated Telegram user account carries some risk of a ban. Her memory is stored here, so it survives.
-- Calls are not built yet. She sees Telegram calls as missed.
+- Calls need her Telegram account and a Sarvam key. Each call uses paid AI and voice credit, and ends after about 25 minutes.
+- What is said on a call goes to Sarvam (speech) and OpenRouter (words). The text is kept in her memory; the sound is not saved.
+- Calls use [py-tgcalls](https://github.com/pytgcalls/pytgcalls) (LGPL-3.0).
 - Photos and voice notes from you work on Telegram only. The web app takes text.
 
 ## Tests

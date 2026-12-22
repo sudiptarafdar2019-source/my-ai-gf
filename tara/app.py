@@ -26,6 +26,14 @@ async def run():
             hub.telegram = await telegram.connect(eng, llm, voice)
         except Exception as e:                      # Telegram trouble must not take the web app down
             log.warning("Telegram didn't connect: %s: %s", type(e).__name__, e)
+    if hub.telegram and voice:
+        try:
+            from .calls import Calls
+            calls = Calls(hub.telegram.c, eng, voice, hub.telegram.him)
+            await calls.start()
+            eng.calls = hub.telegram.calls = calls
+        except Exception as e:
+            log.warning("Calls are off: %s: %s", type(e).__name__, e)
     was_live, told_at = False, 0
     while True:
         try:

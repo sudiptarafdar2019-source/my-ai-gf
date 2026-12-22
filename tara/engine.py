@@ -19,7 +19,7 @@ DELAY = {
 FIRST_PER_DAY = [0, 0.12, 0.6, 1.1, 1.8, 2.3]      # how often she writes first, on average
 AI_LINE = "sach bolun? main AI hoon. Tara ek character hai, insaan nahi"
 HELP = ("Commands (she never sees these):\n/pause and /resume\n/quiet 23 8 (hours when she won't write first)\n/status\n/forget last (removes the last exchange)\n"
-        "/forget everything confirm (erases all of it)\n/scores (spoils the mystery)")
+        "/forget everything confirm (erases all of it)\n/scores (spoils the mystery)\n/testcall (she calls you now, to test calls)")
 
 
 class Engine:
@@ -30,6 +30,7 @@ class Engine:
         self.brain = Brain(llm, store, self.heart, self.memory, self.days)
         self.t = {"open_at": 0, "live_until": 0, "pending": [], "last_tick": 0, "retry_at": 0, **(store.get("timing") or {})}
         self.last_error = ""
+        self.calls, self.in_call = None, False     # set when Telegram calls are on
 
     def save(self):
         self.store.set("timing", self.t)
@@ -45,8 +46,17 @@ class Engine:
     # ---- the heartbeat, called every few seconds
     async def tick(self):
         now, s = clock.now(), self.heart.s
+        if self.in_call:
+            self.t["last_tick"] = now
+            return
         if s["paused"] or now < self.t["retry_at"]:
             return
+        if self.t.get("call_at") and now >= self.t["call_at"]:
+            late, self.t["call_at"] = now - self.t["call_at"] > H, 0      # she was offline when the time came
+            self.save()
+            if self.calls and not late and now >= s["away_until"]:
+                self.calls.she_calls("She calls him, as she said she would. Her first words when he picks up.")
+                return
         try:
             await self.routine(now)
             await self.read_and_reply()
@@ -148,6 +158,8 @@ class Engine:
                     notes.append("He was disrespectful. She doesn't laugh it off. One or two firm, short lines that say it was not okay" + (", and that she doesn't want to talk now." if rude >= 3 else "."))
                 if honest:
                     notes.append("He sincerely asks if she is real. She must tell the truth gently in her own style: she is an AI, Tara is a character. The word AI must appear. No claim to be human. Then she can stay warm.")
+                if any(a.get("wants_call") for a in pending):
+                    notes.append(self.plan_call(now))
             if n > 5:
                 notes.append(f"He sent {n} messages in a row while she was away.")
             if waited > 40 * M:
@@ -239,6 +251,11 @@ class Engine:
             why = self.rng.choice(opts)
         if s["opened_first"]:
             why += " He hasn't answered her last message; she keeps it light and doesn't mention or blame him for it."
+        if self.calls and s["stage"] >= 4 and not fol and 10 <= clock.dt(now).hour < 22 and s["hurt"] < 15 and not s["opened_first"] and self.rng.random() < 0.15:
+            s["opened_first"] += 1
+            self.heart.save()
+            self.calls.she_calls(f"She felt like hearing his voice and calls him without a warning. {why} Her first words when he picks up.")
+            return
         msgs, voice = await self.brain.write(f"{ago(idle)} since the last message. SHE writes first. {why}", why, bool(self.voice and s["stage"] >= 2 and self.rng.random() < 0.15))
         if msgs or voice:
             s["opened_first"] += 1
@@ -246,6 +263,60 @@ class Engine:
             await self.send(msgs, voice)
             self.t["live_until"] = clock.now() + 5 * M
         self.heart.save()
+
+    # ---- calls
+    def picks_up(self):
+        """Does she answer his call right now? Calls begin once they are close friends."""
+        now, s = clock.now(), self.heart.s
+        if s["paused"] or s["stage"] < 3 or now < s["away_until"] or s["hurt"] > 40:
+            return False
+        chance = {"free": 0.9, "travel": 0.6, "family": 0.25, "work": 0.2, "busy": 0.2, "sleep": 0.0}[self.days.now(now)["state"]]
+        return self.rng.random() < chance
+
+    def plan_call(self, now):
+        """He wants a call. Code decides if and when, and she keeps her word."""
+        s, act = self.heart.s, self.days.now(now)
+        if not self.calls:
+            return "He wants a phone call. She can't talk on the phone at the moment and says so lightly, without promising a time."
+        if s["stage"] < 3:
+            return "He wants a phone call. She isn't comfortable with calls yet and says so kindly."
+        if s["hurt"] > 25:
+            return "He wants a phone call. She is hurt and doesn't feel like talking on the phone today."
+        if act["state"] == "free":
+            self.t["call_at"] = now + self.rng.uniform(40, 120)
+            return "He wants a phone call. She is free and will call him in a minute or two. She says so in a few words."
+        if act["state"] != "sleep" and act["e"] - now < 5 * H and clock.dt(act["e"]).hour < 23:
+            self.t["call_at"] = act["e"] + self.rng.uniform(3, 15) * M
+            return f"He wants a phone call. She can't now ({act['what']}), and will call him herself after about {clock.dt(act['e']):%H:%M}. She says so."
+        return "He wants a phone call. Not now; she says maybe another time."
+
+    async def after_call(self, first_id, connected, ring, seconds):
+        """What the call did to her, judged once it is over."""
+        now = clock.now()
+        if not connected:
+            if ring:
+                self.store.add_message(now, "tara", "[she called him; he didn't pick up]", "call", via="telegram")
+            return
+        self.store.log(now, "call", round(seconds))
+        his = self.store.q("SELECT * FROM messages WHERE id>? AND who='him' AND kind='call' ORDER BY id", first_id)
+        if not his:
+            return
+        self.store.x("UPDATE messages SET appraised=1, seen=1 WHERE id>? AND who='him' AND kind='call'", first_id)
+        try:
+            a = await self.brain.appraise(his)
+        except LLMDown:
+            return
+        a["distress"] = bool(a.get("distress") or DISTRESS.search(" ".join(m["text"] for m in his)))
+        if a["distress"] or a.get("proposal"):                # she writes to him about it: at once if he is in danger, else after thinking
+            self.store.x("UPDATE messages SET seen=0 WHERE id=?", his[-1]["id"])
+            self.t["pending"].append({**a, "n": 1, "wants_call": False, "text": " ".join(m["text"] for m in his)[-1500:]})
+            self.t["open_at"] = now if a["distress"] else now + self.rng.uniform(3, 20) * M
+        else:
+            self.heart.feel(a, now)
+            self.heart.step(now)
+        self.heart.s["opened_first"] = 0
+        self.heart.save()
+        self.save()
 
     # ---- controls
     async def command(self, text):
@@ -259,9 +330,15 @@ class Engine:
         elif c[0] == "/quiet" and len(c) == 3 and c[1].isdigit() and c[2].isdigit() and int(c[1]) < 24 and int(c[2]) < 24:
             s["quiet"] = [int(c[1]), int(c[2])]
             out = f"She won't write first between {c[1]}:00 and {c[2]}:00."
+        elif c[0] == "/testcall":
+            if self.calls:
+                self.t["call_at"] = clock.now()
+                out = "She will call you on Telegram in a few seconds. This works at any stage, to test the sound."
+            else:
+                out = "Calls are off. They need her Telegram account and a Sarvam key."
         elif c[0] == "/status":
             out = (f"Running{' (paused)' if s['paused'] else ''}. AI cost so far: ${self.store.get('cost', 0):.2f}. "
-                   f"Messages: {self.store.q('SELECT COUNT(*) n FROM messages')[0]['n']}. Last problem: {self.last_error or 'none'}.")
+                   f"Messages: {self.store.q('SELECT COUNT(*) n FROM messages')[0]['n']}. Calls: {'on' if self.calls else 'off'}. Last problem: {self.last_error or 'none'}.")
         elif c[0] == "/scores":
             out = STAGES[s["stage"]] + "\n" + "\n".join(f"{k}: {s[k]:.0f}" for k in ("trust", "comfort", "attraction", "respect", "hurt"))
         elif c[:2] == ["/forget", "last"]:
