@@ -36,11 +36,13 @@ done
 
 # ---- the code, in its own folder
 say "Getting Tara into $DIR"
-if [ -d "$DIR/.git" ]; then
+if [ -d "$DIR/.git" ] && [ -f "$DIR/install.sh" ]; then
   git -C "$DIR" pull -q --ff-only || stop "files in $DIR were edited by hand. Run:  tara update"
 else
-  mkdir -p "$DIR"; git -C "$DIR" init -q -b main; git -C "$DIR" remote add origin "$REPO"
-  git -C "$DIR" fetch -q origin main && git -C "$DIR" checkout -q -f -B main --track origin/main      # an older Tara's data folder stays where it is
+  mkdir -p "$DIR"; git -C "$DIR" init -q -b main
+  git -C "$DIR" remote add origin "$REPO" 2>/dev/null || git -C "$DIR" remote set-url origin "$REPO"
+  git -C "$DIR" fetch -q origin main || stop "the code couldn't be downloaded from GitHub."
+  git -C "$DIR" checkout -q -f -B main --track origin/main           # an older Tara's data folder stays where it is
 fi
 mkdir -p "$DIR/data" "$DIR/caddy"; chown -R 10077:10077 "$DIR/data"; chmod 700 "$DIR/data"
 chmod 755 "$DIR/bin/tara"; ln -sf "$DIR/bin/tara" "${TARA_BIN:-/usr/local/bin}/tara"
