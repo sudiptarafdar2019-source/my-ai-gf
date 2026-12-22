@@ -45,11 +45,11 @@ async def run():
             eng.t["open_at"] = min(eng.t["open_at"], clock.now() + 60)
     await serve(eng, hub)
     log.info("The web app is open.")
-    was_live, told_at, join_at, look_at, said = False, 0, 0, 0, ""
+    was_live, told_at, join_at, look_at, said, joining = False, 0, 0, 0, "", None
     while True:
-        if Settings.tg_api_id and Settings.tg_api_hash and Settings.owner and not hub.telegram and clock.now() >= join_at:
+        if Settings.tg_api_id and Settings.tg_api_hash and Settings.owner and not hub.telegram and clock.now() >= join_at and not (joining and not joining.done()):
             join_at = clock.now() + 300
-            await join_telegram(eng, hub, llm, voice)
+            joining = asyncio.create_task(join_telegram(eng, hub, llm, voice))      # in the background, so the web chat never waits for it
         if hub.telegram and hub.telegram.check and clock.now() >= look_at:
             look_at = clock.now() + 30
             await hub.try_telegram(hub.telegram.check())
