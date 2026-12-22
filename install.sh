@@ -39,8 +39,8 @@ say "Getting Tara into $DIR"
 if [ -d "$DIR/.git" ]; then
   git -C "$DIR" pull -q --ff-only || stop "files in $DIR were edited by hand. Run:  tara update"
 else
-  tmp=$(mktemp -d); git clone -q "$REPO" "$tmp/tara"
-  mkdir -p "$DIR"; cp -a "$tmp/tara/." "$DIR/"; rm -rf "$tmp"          # an older Tara's data folder stays where it is
+  mkdir -p "$DIR"; git -C "$DIR" init -q -b main; git -C "$DIR" remote add origin "$REPO"
+  git -C "$DIR" fetch -q origin main && git -C "$DIR" checkout -q -f -B main --track origin/main      # an older Tara's data folder stays where it is
 fi
 mkdir -p "$DIR/data" "$DIR/caddy"; chown -R 10077:10077 "$DIR/data"; chmod 700 "$DIR/data"
 chmod 755 "$DIR/bin/tara"; ln -sf "$DIR/bin/tara" "${TARA_BIN:-/usr/local/bin}/tara"

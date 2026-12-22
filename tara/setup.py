@@ -37,6 +37,8 @@ def ask(questions, only_missing=False):
     if not todo:
         return
     if not sys.stdin.isatty():
+        if all(values.get(q[0]) for q in todo if q[4]):
+            return                                      # only optional ones are open
         raise SystemExit("Some answers are missing. Run:  tara setup")
     print("\nWhat you type stays on this server. Keys and passwords don't show while you type or paste.\n")
     for key, label, secret, rule, needed in todo:
