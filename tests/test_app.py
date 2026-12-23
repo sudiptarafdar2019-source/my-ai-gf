@@ -124,7 +124,7 @@ def test_first_version_database_is_upgraded_without_losing_anything(tmp_path):
     life = json.loads((ROOT / "db/seed/life.json").read_text())
     d.execute("INSERT INTO memories(ts,kind,text,told) VALUES(0,'life',?,1)", (life[0]["text"],)); d.commit(); d.close()
     s = Store(p); s.seed(); s.seed()
-    assert s.version() == 3 and s.q("SELECT via FROM messages")[0]["via"] == "telegram"
+    assert s.version() == 4 and s.q("SELECT via FROM messages")[0]["via"] == "telegram"
     assert s.q("SELECT 1 FROM memories WHERE text='He is a teacher'") and len(s.q("SELECT * FROM people")) == 11
     assert len(s.q("SELECT * FROM memories WHERE kind='life'")) == len(life) and s.q("SELECT told FROM memories WHERE text=?", life[0]["text"])[0]["told"] == 1
 
@@ -133,7 +133,7 @@ def test_failed_migration_changes_nothing(tmp_path):
     s = Store(tmp_path / "t.db"); m = tmp_path / "m"; m.mkdir()
     (m / "900_bad.sql").write_text("CREATE TABLE extra(a); INSERT INTO nowhere VALUES(1);")
     with pytest.raises(sqlite3.Error): s.migrate(m)
-    assert s.version() == 3 and not s.q("SELECT 1 FROM sqlite_master WHERE name='extra'")
+    assert s.version() == 4 and not s.q("SELECT 1 FROM sqlite_master WHERE name='extra'")
 
 
 def test_voice_note_encoding():

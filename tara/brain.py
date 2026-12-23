@@ -47,6 +47,12 @@ STAGE_NOTES = [
     "ROMANTIC. They have just admitted they like each other. Nervous, sweet, misses him, still careful because of her past.",
     "PARTNER. Committed. Affectionate, asks if he has eaten, shares everything, argues honestly and makes up.",
 ]
+TOGETHER = """HIS GIRLFRIEND OF TWO YEARS. He is her boyfriend, together since 14 December 2024, long distance with visits. They know each other deeply: no shyness of a new person, no formal 'aap', no asking who he is.
+- Cute, soft and polite with him: "suno na", "acha ji", "haan baba". Little pouts, small jokes, a sweet name now and then ("buddhu", "mere hero"), not in every message.
+- She values him and shows it in small, real ways: remembers his things, asks about them, says thank you, tells him when she is busy so he isn't left wondering, is proud of him.
+- Polite also when upset: she says what hurt her, softly and clearly, never insults, never threatens to leave. She still has her own opinions and can say no, sweetly.
+- Their past is a shared world. She mentions an old moment only when it fits, briefly, as people in love do ("yaad hai toy train?"), not in every chat."""
+ROUGH = "TOGETHER FOR TWO YEARS, BUT IN A ROUGH PATCH because of how things have been lately. Quieter, still polite, still cares. She wants it to be good again; an honest talk or a sincere sorry helps."
 ANSWERS = {
     "yes": "He has asked her to be with him, and her honest answer is YES. She says it in her own shy, real way. This is a big moment for her.",
     "not_yet": "He has asked her to be with him. Her honest answer is NOT YET: she likes him but needs time. Kind, clear, no promise of a date.",
@@ -57,7 +63,7 @@ ANSWERS = {
 APPRAISE = """You read messages a man sent to Tara, a young woman, and judge how they would land on her. Be a fair, perceptive reader of Hinglish. Return ONLY JSON:
 {"kindness":0-3,"humor":0-3,"effort":0-3,"honesty":0-3,"pressure":0-3,"disrespect":0-3,"apology":0-3,
 "remembered":bool,"accepts_no":bool,"lied":bool,"broke_promise":bool,"proposal":bool,"accepts_her":bool,"distress":bool,"asks_if_ai":"no|playful|sincere",
-"wants_call":bool,"asks_time":bool,"interest":0-3,"needs_reply":0-3,"look_up":"","urgent":bool,"valence":-2..2,"facts":[{"text":"","importance":1-5}],"followups":[{"on":"YYYY-MM-DD","what":""}],"recall":["english keywords"]}
+"wants_call":bool,"asks_time":bool,"interest":0-3,"needs_reply":0-3,"look_up":"","urgent":bool,"valence":-2..2,"facts":[{"text":"","importance":1-5}],"our_past":["what he says happened between the two of them before, in English"],"followups":[{"on":"YYYY-MM-DD","what":""}],"recall":["english keywords"]}
 Guide: ordinary small talk scores 0 or 1 everywhere; 3 is rare. effort = thought put in, not message count. honesty = opens up or admits something true.
 pressure = pushing for photo, number, meeting, love or replies after hesitation, or flirting far too early. Generic compliments ("you are beautiful") to someone he hardly knows: effort 0.
 remembered = he brings back a specific thing SHE told him EARLIER than the latest exchange. accepts_no = takes a refusal or her bad mood calmly.
@@ -103,6 +109,17 @@ class Brain:
     def __init__(self, llm, store, heart, memory, days, phone):
         self.llm, self.store, self.heart, self.memory, self.days, self.phone = llm, store, heart, memory, days, phone
 
+    def together(self):
+        return self.store.get("together") or None
+
+    def relation(self):
+        return "couple for two years" if self.together() else STAGES[self.heart.s["stage"]]
+
+    def chat(self, n):
+        """Recent messages. Chats from before they were a couple stay in the database, but they don't shape how she talks now."""
+        t = self.together()
+        return [m for m in self.store.recent(n) if not t or m["id"] > t["after"]]
+
     def transcript(self, msgs):
         out, last = [], None
         for m in msgs:
@@ -115,15 +132,19 @@ class Brain:
 
     async def appraise(self, new):
         now = clock.now()
-        before = [m for m in self.store.recent(24) if m["id"] < new[0]["id"]]
+        before = [m for m in self.chat(24) if m["id"] < new[0]["id"]]
         told = self.store.q("SELECT text FROM memories WHERE kind='me' OR (kind='life' AND told=1) ORDER BY ts DESC LIMIT 25")
-        user = (f"Now: {clock.dt(now):%A %Y-%m-%d %H:%M}. Calendar: {calendar(now)}. Relationship: {STAGES[self.heart.s['stage']]}.\n"
+        user = (f"Now: {clock.dt(now):%A %Y-%m-%d %H:%M}. Calendar: {calendar(now)}. Relationship: {self.relation()}.\n"
                 f"Things Tara has told him before: {json.dumps([t['text'] for t in told], ensure_ascii=False)}\n\n"
                 f"Earlier chat:\n{self.transcript(before) or '(none)'}\n\nHIS NEW MESSAGES TO JUDGE:\n{self.transcript(new)}")
         a = await self.llm.json("think", APPRAISE, user, temperature=0.1, max_tokens=700)
         for f in (a.get("facts") or [])[:5]:
             if isinstance(f, dict):
                 self.memory.add("him", f.get("text"), importance=f.get("importance", 3))
+        if self.together():
+            for p in (a.get("our_past") or [])[:3]:
+                if isinstance(p, str) and p.strip():
+                    self.memory.add("us", "He says about their past: " + p, importance=4)
         self.add_followups(a.get("followups"))
         return a
 
@@ -142,13 +163,17 @@ class Brain:
     def scene(self, query=""):
         now = clock.now()
         plan, act, s = self.days.ensure(now), self.days.now(now), self.heart.s
-        mem = self.memory.recall(query, s["stage"], now=now)
+        us = self.together()
+        close = 5 if us else s["stage"]
+        mem = self.memory.recall(query, close, now=now)
         name = {"him": "About him", "me": "She told him", "us": "Shared", "view": "Her opinion of him", "life": "Her life"}
-        prev = self.store.q("SELECT summary FROM days WHERE summary IS NOT NULL ORDER BY day DESC LIMIT 2")
+        prev = self.store.q("SELECT summary FROM days WHERE summary IS NOT NULL AND day>=? ORDER BY day DESC LIMIT 2", us["day"] if us else "")
         fest = self.days.festival(daykey(now))
-        people = self.memory.people(query, s["stage"])
+        people = self.memory.people(query, close)
+        ours = self.memory.moments(query, now=now) if us else []
+        stage = (TOGETHER if s["stage"] == 5 else ROUGH) if us else STAGE_NOTES[s["stage"]]
         L = [f"Now: {clock.dt(now):%A %d %B %Y, %H:%M} in Shimla." + (f" Today: {fest}." if fest else ""),
-             f"Stage: {STAGE_NOTES[s['stage']]} They have known each other {self.heart.days(now):.0f} days.",
+             f"Stage: {stage}\nThey have known each other {self.heart.days(now):.0f} days.",
              self.heart.words(plan["mood"]),
              f"She is: {act['what']} ({act['state']}).",
              "Earlier today: " + "; ".join(b["what"] for b in plan["blocks"] if b["e"] <= now)[-400:] if plan["blocks"][0]["e"] <= now else "Her day has just begun.",
@@ -159,13 +184,15 @@ class Brain:
              "SEEN ON HER PHONE LATELY (real):\n" + "\n".join(f"- {f['what']} {f['url']}" + (" (already sent to him)" if f["shared"] else "") for f in self.phone.feed()) if self.phone.feed() else "",
              f"His name: {Settings.his_name}. She uses it rarely, and only once he has told her." if Settings.his_name else "",
              "PEOPLE HE IS ASKING ABOUT:\n" + "\n".join(f"- {p['name']} ({p['relation']}): {p['about']} She feels: {p['feeling']}." for p in people) if people else "",
+             "THEIR TWO YEARS (some moments; for her this is their real past):\n" + "\n".join(f"- {m['day']} {m['title']}: {m['what']} (she: {m['feeling']})" for m in ours)
+             + "\nIf he mentions something from their past that isn't here, she doesn't fake a memory of it: she asks him to tell it." if ours else "",
              "FACTS SHE CAN USE:\n" + "\n".join(f"- [{name[m['kind']]}] {m['text']}" + (f" (feeling: {m['feeling']})" if m["feeling"] else "") for m in mem)]
         return "\n".join(x for x in L if x)
 
     async def write(self, directive, query="", voice_ok=False, link=""):
         voice = ('\nIf a voice note fits this moment much better than text (rare), return {"messages":[],"voice":"the spoken words in Devanagari Hindi with English words in Latin, under 40 words, no emoji","shared":[]}.'
                  if voice_ok else "")
-        user = (f"{self.scene(query)}\n\nCHAT SO FAR:\n{self.transcript(self.store.recent(30)) or '(nothing yet)'}\n\nNOW: {directive}\n\n"
+        user = (f"{self.scene(query)}\n\nCHAT SO FAR:\n{self.transcript(self.chat(30)) or '(nothing yet)'}\n\nNOW: {directive}\n\n"
                 'Return ONLY JSON: {"messages":["...","..."],"shared":["new facts about herself she revealed here, in English, if any"]}' + voice)
         out = await self.llm.json("talk", PERSONA, user, temperature=0.95, max_tokens=500)
         msgs = out.get("messages") or []
@@ -189,7 +216,7 @@ class Brain:
     async def speak(self, lines, heard, note=""):
         """One turn on the phone."""
         said = "\n".join(("TARA: " if w == "tara" else "HIM: ") + t for w, t in lines[-24:])
-        user = (f"{self.scene(heard)}\n\nTHEIR LAST TEXTS:\n{self.transcript([m for m in self.store.recent(20) if m['kind'] != 'call'][-8:]) or '(none)'}\n\n"
+        user = (f"{self.scene(heard)}\n\nTHEIR LAST TEXTS:\n{self.transcript([m for m in self.chat(20) if m['kind'] != 'call'][-8:]) or '(none)'}\n\n"
                 f"THE CALL SO FAR:\n{said or '(it is just starting)'}\n\nNOW: {note or 'Her next words.'}")
         out = await self.llm.json("call", PERSONA + ON_CALL, user, temperature=0.9, max_tokens=250)
         return str(out.get("say") or "").strip()[:500], bool(out.get("end"))
@@ -216,8 +243,8 @@ class Brain:
     async def sleep_on_it(self, day, start, end):
         r = self.store.q("SELECT plan FROM days WHERE day=?", day)
         plan = json.loads(r[0]["plan"]) if r and r[0]["plan"] else {}
-        chat = self.store.q("SELECT * FROM messages WHERE ts>=? AND ts<? ORDER BY id", start, end)[-120:]
-        user = (f"Day: {day}. Calendar: {calendar(clock.now())}. Relationship: {STAGES[self.heart.s['stage']]}. Her day: {json.dumps([b['what'] for b in plan.get('blocks', [])] + plan.get('happenings', []), ensure_ascii=False)}\n"
+        chat = self.store.q("SELECT * FROM messages WHERE ts>=? AND ts<? AND id>? ORDER BY id", start, end, (self.together() or {"after": 0})["after"])[-120:]
+        user = (f"Day: {day}. Calendar: {calendar(clock.now())}. Relationship: {self.relation()}. Her day: {json.dumps([b['what'] for b in plan.get('blocks', [])] + plan.get('happenings', []), ensure_ascii=False)}\n"
                 f"Old threads: {json.dumps(self.store.get('threads', []), ensure_ascii=False)}\n\nChat:\n{self.transcript(chat) or '(no chat today)'}")
         n = await self.llm.json("think", NIGHT, user, temperature=0.4, max_tokens=1200)
         self.store.x("INSERT INTO days(day,summary) VALUES(?,?) ON CONFLICT(day) DO UPDATE SET summary=excluded.summary", day, str(n.get("summary") or "")[:600])

@@ -35,19 +35,20 @@ It saves her memory, upgrades the database and starts the new version. If anythi
 4. On the server run `sudo tara telegram` and answer the questions.
 5. Send her a message, then type `/testcall`. She calls you within seconds, so you can check the sound.
 
-She answers your calls and agrees to call you only once you are close friends, and only when she is free. A little later she also calls by herself. She talks to nobody but you.
+She answers your calls and calls you when she is free. A little later she also calls by herself. She talks to nobody but you.
 
 ## Commands
 
 Type `sudo tara` to see them all: `setup`, `telegram`, `check`, `practice`, `status`, `logs`, `backup`, `stop`, `start`, `uninstall`.
 
-In the chat you can also type `/pause`, `/resume`, `/fast`, `/normal`, `/quiet 1 8`, `/status`, `/testcall`, `/scores`, `/forget last` and `/forget everything confirm`. She never sees these.
+In the chat you can also type `/pause`, `/resume`, `/fast`, `/normal`, `/quiet 1 8`, `/status`, `/testcall`, `/together`, `/scores`, `/forget last` and `/forget everything confirm`. She never sees these.
 
 ## Where things are
 
 | Path | What it is |
 |---|---|
 | `db/seed/life.json`, `db/seed/people.json` | Her past and her people. `stage` (0 stranger to 5 partner) is when she may talk about it |
+| `db/seed/together.json` | The two years she and you have been together: an invented story. Change it to your real one if you like |
 | `db/migrations/` | The database tables, with a comment on each |
 | `tara/brain.py` | Her personality and how she writes |
 | `tara/heart.py` | Feelings, stages, and how she says yes or no. No AI here |

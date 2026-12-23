@@ -51,6 +51,21 @@ class Memory:
         self.store.db.commit()
         return top
 
+    def moments(self, query, n=6, now=None):
+        """Scenes from their two years: the ones this chat touches, the big ones, and any whose date is near."""
+        now, q = now or clock.now(), words(query)
+        today = clock.dt(now)
+
+        def score(m):
+            hit = len(q & words(f"{m['title']} {m['what']} {m['feeling']} {m['tone']}"))
+            near = abs(today.timetuple().tm_yday - (int(m["day"][5:7]) - 1) * 30.44 - int(m["day"][8:])) <= 2.5
+            tired = 1.5 if now - m["last_used"] < 2 * 86400 and not hit else 0      # not the same memory every time
+            return 2 * hit + 0.3 * m["importance"] + (2 if near else 0) - tired + self.rng.random() * 1.2
+        top = sorted(self.store.q("SELECT * FROM moments WHERE day<=?", today.strftime("%Y-%m-%d")), key=score, reverse=True)[:n]
+        for m in top:
+            self.store.x("UPDATE moments SET last_used=? WHERE title=?", now, m["title"])
+        return sorted(top, key=lambda m: m["day"])
+
     def people(self, query, stage):
         """The people he is talking about, if she is close enough to him to speak of them."""
         q = set(re.findall(r"[a-z]+", query.lower()))

@@ -34,6 +34,15 @@ class Heart:
     def save(self):
         self.store.set("heart", self.s)
 
+    def together(self, met, since):
+        """They are a couple of two years: deep trust, no hurt."""
+        now = clock.now()
+        self.s.update(stage=5, stage_since=since, first=met, trust=86.0, comfort=90.0, attraction=84.0, respect=84.0, hurt=0.0, fast=0.3, slow=0.35, updated=now,
+                      remembered=max(30, self.s["remembered"]), away_until=0.0, last_proposal=0.0, confessed=since, opened_first=0,
+                      active_days=[clock.dt(now - i * DAY).strftime("%Y-%m-%d") for i in range(60, 0, -1)])
+        self.store.log(now, "together", STAGES[5])
+        self.save()
+
     # ---- time passing
     def drift(self, now=None):
         s, now = self.s, now or clock.now()

@@ -72,6 +72,11 @@ class Store:
                 self.db.execute("INSERT INTO memories(ts,kind,text,feeling,importance,stage) VALUES(0,'life',?,?,?,?)", (m["text"], m["feeling"], m.get("importance", 4), m["stage"]))
         for gone in have - {m["text"] for m in life}:
             self.db.execute("DELETE FROM memories WHERE kind='life' AND text=?", (gone,))
+        ours = json.loads((ROOT / "db/seed/together.json").read_text(encoding="utf-8"))["moments"]
+        for m in ours:
+            self.db.execute("""INSERT INTO moments(title,day,what,feeling,tone,importance) VALUES(:title,:day,:what,:feeling,:tone,:importance)
+                ON CONFLICT(title) DO UPDATE SET day=excluded.day, what=excluded.what, feeling=excluded.feeling, tone=excluded.tone, importance=excluded.importance""", m)
+        self.db.execute(f"DELETE FROM moments WHERE title NOT IN ({','.join('?' * len(ours))})", [m["title"] for m in ours])
         self.db.execute("DELETE FROM people")
         for p in json.loads((ROOT / "db/seed/people.json").read_text(encoding="utf-8")):
             self.db.execute("INSERT INTO people(name,relation,about,feeling,aka,stage) VALUES(:name,:relation,:about,:feeling,:aka,:stage)", p)

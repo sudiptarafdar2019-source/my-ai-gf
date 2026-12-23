@@ -1,7 +1,7 @@
 """Decides when she reads, when she replies, and when she writes first. Works with any 'body' (Telegram or the simulator)."""
-import random
+import json, random
 from .brain import ANSWERS, Brain, ago
-from .config import Settings, clock
+from .config import ROOT, Settings, clock
 from .day import Days, at, clean, daykey, weather
 from .phone import Phone
 from .heart import ASK_AI, DAY, DISTRESS, STAGES, Heart
@@ -20,7 +20,7 @@ DELAY = {
 FIRST_PER_DAY = [0.8, 1.2, 2.2, 3, 4, 5]      # how often she writes first, on average, if he answers her
 AI_LINE = "sach bolun? main AI hoon. Tara ek character hai, insaan nahi"
 HELP = ("Commands (she never sees these):\n/pause and /resume\n/fast (she answers within seconds) and /normal (lifelike waiting)\n/quiet 1 8 (hours when she won't write first)\n/status\n/forget last (removes the last exchange)\n"
-        "/forget everything confirm (erases all of it)\n/scores (spoils the mystery)\n/testcall (she calls you now, to test calls)")
+        "/forget everything confirm (erases all of it)\n/scores (spoils the mystery)\n/together (your two years as a couple, with no open fight)\n/testcall (she calls you now, to test calls)")
 
 
 class Engine:
@@ -103,6 +103,17 @@ class Engine:
             self.heart.s["quiet"] = [1, 8]
         self.heart.save()
         self.days.stay_up(clock.now())
+
+    def become_couple(self, again=False):
+        """Two years together, from db/seed/together.json. Notes from when he was a stranger are set aside, not deleted."""
+        if not again and self.store.get("together") is not None:
+            return
+        us = json.loads((ROOT / "db/seed/together.json").read_text(encoding="utf-8"))
+        ts = lambda d: at(d, "18:00")
+        if not self.store.get("together"):
+            self.store.x("UPDATE memories SET stage=99 WHERE kind IN ('us','me','view') AND stage=0")
+            self.store.set("together", {"since": us["since"], "day": daykey(clock.now()), "after": self.store.q("SELECT IFNULL(MAX(id),0) i FROM messages")[0]["i"]})
+        self.heart.together(ts(us["met"]), ts(us["since"]))
 
     def own_pace(self):
         """Once: her own rhythm replaces the fast mode that was on for testing."""
@@ -345,6 +356,10 @@ class Engine:
             if new:
                 f = new[-1]
                 opts += [f"She saw this on her phone and wants to show him: {f['what']} She sends the link too: {f['url']}"] * 2
+            if self.brain.together() and s["stage"] == 5:
+                opts += ["She checks on him sweetly: has he eaten, slept, how was that thing today. One thing, not all.", "She tells him one small thing she likes about him or is thankful for. Real, not filmi.",
+                         "Good morning, in her own cute way." if clock.dt(now).hour < 11 else "She just wants to talk to him and says so in a cute way."]
+                opts += [f"This moment of theirs came back to her just now and she brings it up in one line. {m['title']}: {m['what']}" for m in self.memory.moments("", 1)]
             why = self.rng.choice(opts)
         if s["opened_first"]:
             why += " He hasn't answered her last message; she keeps it light and doesn't mention or blame him for it."
@@ -353,7 +368,7 @@ class Engine:
             self.heart.save()
             self.calls.she_calls(f"She felt like hearing his voice and calls him without a warning. {why} Her first words when he picks up.")
             return
-        msgs, voice = await self.brain.write(f"{ago(idle)} since the last message. SHE writes first. {why}", why, bool(self.voice and s["stage"] >= 2 and self.rng.random() < 0.15))
+        msgs, voice = await self.brain.write(f"{ago(min(idle, 30 * DAY))} since the last message. SHE writes first. {why}", why, bool(self.voice and s["stage"] >= 2 and self.rng.random() < 0.15))
         if msgs or voice:
             s["opened_first"] += 1
             await self.body.open()
@@ -424,6 +439,9 @@ class Engine:
         elif c[0] == "/resume":
             s["paused"] = False
             out = "Resumed."
+        elif c[0] == "/together":
+            self.become_couple(again=True)
+            out = "You two are a couple of two years, with all your memories, and no fight is open."
         elif c[0] in ("/fast", "/normal"):
             self.store.set("fast", c[0] == "/fast")
             if c[0] == "/fast" and self.t["pending"] and self.days.now(clock.now())["state"] != "sleep":
@@ -459,7 +477,8 @@ class Engine:
             self.phone.store.set("feed", [])
             self.brain.heart, self.brain.memory = self.heart, self.memory
             self.t = {"open_at": 0, "live_until": 0, "pending": [], "last_tick": 0, "retry_at": 0}
-            out = "Everything is erased. She doesn't know you any more."
+            self.store.set("together", False)
+            out = "Everything is erased. /together makes you a couple again. She doesn't know you any more."
         else:
             out = HELP
         self.heart.save()
