@@ -37,13 +37,26 @@ def test_he_can_add_real_memories():
     go(e.hear("yaad hai manali?")); go(advance(e, 86400, True, 10)); assert "Manali" in e.brain.scene("manali")
 
 
-def test_love_survives_normal_days_but_cruelty_makes_a_rough_patch():
-    e = couple(); e.brain.llm.judge = dict(valence=0.5, kindness=1)
-    async def days(n, text):
-        for _ in range(n): await e.hear(text); await advance(e, 86400, step=300)
-    go(days(5, "hi")); assert e.heart.s["stage"] == 5
-    e.brain.llm.judge = dict(disrespect=3, valence=-2); go(days(12, "bad")); assert e.heart.s["stage"] < 5 and "ROUGH PATCH" in e.brain.scene()
-    go(e.hear("/together")); assert e.heart.s["stage"] == 5 and e.heart.s["hurt"] == 0
+def test_fights_hurt_a_little_and_never_change_what_they_are():
+    e = couple(); e.brain.llm.judge = dict(disrespect=3, pressure=3, valence=-2)
+    async def f():
+        for _ in range(12): await e.hear("bad"); await advance(e, 7200, True, 10)
+    n = len(e.body.sent); go(f()); s = e.heart.s
+    assert s["stage"] == 5 and s["hurt"] <= 30 and not s["away_until"] and len(e.body.sent) > n and "a little upset" in e.brain.scene() and s["trust"] > 30
+    e.heart.feel(dict(apology=3, kindness=2)); assert s["hurt"] < 5 and "a little upset" not in e.brain.scene()
+
+
+def test_says_yes_to_calls_time_and_a_day_off():
+    e = couple(when=(2026, 12, 24, 12, 0)); day = "2026-12-24"
+    class C:
+        rang = 0
+        def she_calls(self, why): self.rang += 1
+    e.calls = C(); work = {"mood": 0, "weather": "", "happenings": [], "tell": [], "blocks": [{"s": at(day, "09:00"), "e": at(day, "19:00"), "what": "café shift", "state": "work"}, {"s": at(day, "19:00"), "e": at(day, "00:50"), "what": "home", "state": "free"}]}
+    e.store.set("today", day); e.days.save(day, work)
+    assert "says yes" in e.plan_call(clock.now()); clock.frozen += 80; go(e.tick()); assert e.calls.rang == 1
+    assert sum(e.picks_up() for _ in range(200)) > 150
+    e.brain.llm.judge = {"day_off": True}; go(e.hear("aaj chutti le lo na")); go(advance(e, 600, True, 5))
+    assert e.days.now(clock.now())["state"] == "free" and e.days.now(at(day, "15:00"))["state"] == "free" and "cancelled" in e.brain.llm.prompts[-1]
 
 
 def test_forget_everything_and_come_back():
@@ -52,4 +65,16 @@ def test_forget_everything_and_come_back():
 
 
 def test_she_texts_first_as_a_girlfriend():
-    e = couple(); go(advance(e, 86400, step=60)); assert e.body.sent and len({int(t // 600) for t, _ in e.body.sent}) <= 3
+    for seed in range(5):
+        e = couple(seed, when=(2026, 12, 24, 9, 0)); go(advance(e, 5 * 3600, step=30)); assert e.body.sent, seed          # within hours, also on a work day
+        go(advance(e, 6 * 86400, step=300)); assert len({int(t // 900) for t, _ in e.body.sent}) <= 8                       # ignored for days: she stops
+
+
+def test_calls_him_by_herself():
+    rang = 0
+    for seed in range(12):
+        e = couple(seed)
+        class C:
+            def she_calls(self, why): nonlocal_[0] += 1
+        nonlocal_ = [0]; e.calls = C(); go(advance(e, 14 * 3600, step=30)); rang += nonlocal_[0]
+    assert 8 <= rang <= 30, rang

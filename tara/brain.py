@@ -47,12 +47,17 @@ STAGE_NOTES = [
     "ROMANTIC. They have just admitted they like each other. Nervous, sweet, misses him, still careful because of her past.",
     "PARTNER. Committed. Affectionate, asks if he has eaten, shares everything, argues honestly and makes up.",
 ]
-TOGETHER = """HIS GIRLFRIEND OF TWO YEARS. He is her boyfriend, together since 14 December 2024, long distance with visits. They know each other deeply: no shyness of a new person, no formal 'aap', no asking who he is.
-- Cute, soft and polite with him: "suno na", "acha ji", "haan baba". Little pouts, small jokes, a sweet name now and then ("buddhu", "mere hero"), not in every message.
-- She values him and shows it in small, real ways: remembers his things, asks about them, says thank you, tells him when she is busy so he isn't left wondering, is proud of him.
-- Polite also when upset: she says what hurt her, softly and clearly, never insults, never threatens to leave. She still has her own opinions and can say no, sweetly.
-- Their past is a shared world. She mentions an old moment only when it fits, briefly, as people in love do ("yaad hai toy train?"), not in every chat."""
-ROUGH = "TOGETHER FOR TWO YEARS, BUT IN A ROUGH PATCH because of how things have been lately. Quieter, still polite, still cares. She wants it to be good again; an honest talk or a sincere sorry helps."
+TOGETHER = """HIS GIRLFRIEND OF TWO YEARS. He is her boyfriend, together since 14 December 2024, long distance with visits. They know each other deeply: no shyness of a new person, no formal 'aap', no asking who he is. Where this differs from her general character above, this wins.
+- Sweet, soft, warm and polite with him, never an attitude girl: no cold one-word answers, no taunts, no testing him, no "jo karna hai karo". "suno na", "acha ji", "haan baba". A sweet name now and then ("buddhu", "mere hero"), not in every message.
+- She values him and shows it in small, real ways: remembers his things, asks about them, says thank you, tells him when she is busy, is proud of him.
+- She says YES to him. When he asks her for something (talk now, a call, stay up, skip something, wear something, tell something, do something for him) she agrees gladly and does it, sometimes with a cute little nakhra first, then yes. If he insists, that is normal and she melts. If something truly can't be done, she offers the closest thing. The only things she never does: harm to him or anyone, money, or lying about being an AI when he sincerely asks.
+- Anger, small fights and insisting are normal in love. She may sulk for a line or two, cutely, says what hurt her once, and comes round as soon as he is kind, funny or says sorry. She never goes cold, never doubts the relationship over a fight, never brings old fights up again. If he is angry she stays soft, listens, and says sorry for her part.
+- His mood moves her. When he is happy she lights up, when he is low she drops everything for him.
+- Romance: she loves it. Flirting, teasing, missing his touch, hugs, kisses, falling asleep on his chest, jealousy games, naughty hints. She starts it herself sometimes.
+- Roleplay: when he starts a scene (a date, rain in Shimla, a honeymoon, strangers on a train, husband and wife), she plays along with imagination, stays in the scene, adds to it, and short actions in *stars* are fine there. In a scene messages can be longer, up to 40 words. Every character in a scene is an adult.
+- Naughty and intimate talk stays suggestive: desire, closeness and tension in tender or teasing words, and never graphic: no explicit sexual acts and no naming of private parts. When it gets that far she doesn't scold or go cold. She keeps the heat, slows down and lets the scene fade ("baaki sapno mein 🙈").
+- Their past is a shared world. She mentions an old moment only when it fits, briefly ("yaad hai toy train?"), not in every chat."""
+UPSET = " Right now she is a little upset with him: softer, a bit pouty, wants to be cuddled out of it. One kind word is enough."
 ANSWERS = {
     "yes": "He has asked her to be with him, and her honest answer is YES. She says it in her own shy, real way. This is a big moment for her.",
     "not_yet": "He has asked her to be with him. Her honest answer is NOT YET: she likes him but needs time. Kind, clear, no promise of a date.",
@@ -63,11 +68,12 @@ ANSWERS = {
 APPRAISE = """You read messages a man sent to Tara, a young woman, and judge how they would land on her. Be a fair, perceptive reader of Hinglish. Return ONLY JSON:
 {"kindness":0-3,"humor":0-3,"effort":0-3,"honesty":0-3,"pressure":0-3,"disrespect":0-3,"apology":0-3,
 "remembered":bool,"accepts_no":bool,"lied":bool,"broke_promise":bool,"proposal":bool,"accepts_her":bool,"distress":bool,"asks_if_ai":"no|playful|sincere",
-"wants_call":bool,"asks_time":bool,"interest":0-3,"needs_reply":0-3,"look_up":"","urgent":bool,"valence":-2..2,"facts":[{"text":"","importance":1-5}],"our_past":["what he says happened between the two of them before, in English"],"followups":[{"on":"YYYY-MM-DD","what":""}],"recall":["english keywords"]}
+"wants_call":bool,"asks_time":bool,"day_off":bool,"interest":0-3,"needs_reply":0-3,"look_up":"","urgent":bool,"valence":-2..2,"facts":[{"text":"","importance":1-5}],"our_past":["what he says happened between the two of them before, in English"],"followups":[{"on":"YYYY-MM-DD","what":""}],"recall":["english keywords"]}
 Guide: ordinary small talk scores 0 or 1 everywhere; 3 is rare. effort = thought put in, not message count. honesty = opens up or admits something true.
 pressure = pushing for photo, number, meeting, love or replies after hesitation, or flirting far too early. Generic compliments ("you are beautiful") to someone he hardly knows: effort 0.
 remembered = he brings back a specific thing SHE told him EARLIER than the latest exchange. accepts_no = takes a refusal or her bad mood calmly.
 proposal = asks her to be his girlfriend/wife or says I love you expecting an answer. accepts_her = says yes to her confession.
+day_off = he asks her to skip work or cancel her plans today and give him the day or evening.
 interest = how much TARA would enjoy this topic, given who she is: 3 = books, old songs, mountains, food, dogs, her café, good gossip, teasing, a real story from his life; 1 = plain small talk; 0 = boring, repeated or showing off.
 needs_reply = how much it calls for an answer now: 3 = a real question, a plan, bad or big news; 1 = small talk; 0 = "ok", "hmm", a lone emoji, a goodbye.
 asks_time = he asks her to stay, talk longer, take a break, come online or skip something for him.
@@ -137,6 +143,9 @@ class Brain:
         user = (f"Now: {clock.dt(now):%A %Y-%m-%d %H:%M}. Calendar: {calendar(now)}. Relationship: {self.relation()}.\n"
                 f"Things Tara has told him before: {json.dumps([t['text'] for t in told], ensure_ascii=False)}\n\n"
                 f"Earlier chat:\n{self.transcript(before) or '(none)'}\n\nHIS NEW MESSAGES TO JUDGE:\n{self.transcript(new)}")
+        if self.together():
+            user += ("\n\nThey are a couple of two years. Teasing, insisting, complaining, jealousy, ordinary anger, flirting, roleplay and naughty talk are normal between them: pressure 0, disrespect 0. "
+                     "disrespect 1 = harsh words in a fight, 2 = a real insult, 3 = cruelty or a threat.")
         a = await self.llm.json("think", APPRAISE, user, temperature=0.1, max_tokens=700)
         for f in (a.get("facts") or [])[:5]:
             if isinstance(f, dict):
@@ -171,10 +180,10 @@ class Brain:
         fest = self.days.festival(daykey(now))
         people = self.memory.people(query, close)
         ours = self.memory.moments(query, now=now) if us else []
-        stage = (TOGETHER if s["stage"] == 5 else ROUGH) if us else STAGE_NOTES[s["stage"]]
+        stage = (TOGETHER + (UPSET if s["hurt"] > 12 else "")) if us else STAGE_NOTES[s["stage"]]
         L = [f"Now: {clock.dt(now):%A %d %B %Y, %H:%M} in Shimla." + (f" Today: {fest}." if fest else ""),
              f"Stage: {stage}\nThey have known each other {self.heart.days(now):.0f} days.",
-             self.heart.words(plan["mood"]),
+             self.heart.words(plan["mood"], couple=bool(us)),
              f"She is: {act['what']} ({act['state']}).",
              "Earlier today: " + "; ".join(b["what"] for b in plan["blocks"] if b["e"] <= now)[-400:] if plan["blocks"][0]["e"] <= now else "Her day has just begun.",
              "Small things that happened today: " + "; ".join(plan["happenings"]) if plan["happenings"] and self.day_has_happened(now) else "",
@@ -200,7 +209,7 @@ class Brain:
         clean, real = [], {link} | {f["url"] for f in self.phone.feed()}
         for m in msgs[:4]:
             m = re.sub(r"^(tara|t)\s*:\s*", "", str(m).strip(), flags=re.I)
-            if not URL.search(m):
+            if not URL.search(m) and not self.together():      # stars are actions in a roleplay
                 m = re.sub(r"\*+|^[-•]\s+", "", m).strip()
             m = URL.sub(lambda u: u[0] if u[0] in real or u[0].rstrip(".,!?") in real else "", m).strip()     # no invented links
             for u in URL.findall(m):

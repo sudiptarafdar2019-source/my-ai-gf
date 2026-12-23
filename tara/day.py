@@ -134,22 +134,22 @@ class Days:
             if ts < x["e"]:
                 return x
 
-    def bend(self, ts):
-        """She changes her plans for him: a break, a later dinner, a later night. At most three times a day. Returns what she did, or ''."""
+    def bend(self, ts, eager=False):
+        """She changes her plans for him: a break, a later dinner, a later night. At most three times a day, or ten when eager. Returns what she did, or ''."""
         p, act, u = self.ensure(ts), self.now(ts), self.rng.uniform
         b, day, note = p["blocks"], daykey(ts), ""
         act = next((x for x in b if x == act), act)       # the same block inside this plan, so changes are saved
-        if p.get("bent", 0) >= 3:
+        if p.get("bent", 0) >= (10 if eager else 3):
             return ""
-        latest = at(day, "02:15")
+        latest = at(day, "03:30" if eager else "02:15")
         after = [x for x in b if x["s"] > ts]
         if act["state"] == "sleep":
-            if b[-1]["e"] <= ts < min(b[-1]["e"] + 5400, latest):
+            if b[-1]["e"] <= ts < min(b[-1]["e"] + (10800 if eager else 5400), latest):
                 b.append({"s": ts, "e": min(latest, ts + u(20, 45) * 60), "what": "awake in bed, texting him instead of sleeping", "state": "free"})
                 note = "She was already in bed with the light off, but stays up a little for him."
         elif act["state"] in ("work", "busy", "family"):
             left = act["e"] - ts
-            if left > 900 and self.rng.random() < {"work": 0.8, "busy": 0.9, "family": 0.65}[act["state"]]:
+            if left > 900 and self.rng.random() < (1 if eager else 0) + {"work": 0.8, "busy": 0.9, "family": 0.65}[act["state"]]:
                 i, stop = b.index(act), ts + min(left - 120, u(12, 25) * 60)
                 b[i:i + 1] = [{**act, "e": ts}, {"s": ts, "e": stop, "what": f"a short break from this: {act['what']}", "state": "free"}, {**act, "s": stop}]
                 note = f"She was in the middle of this: {act['what']}. She took a short break to talk to him."
@@ -168,6 +168,19 @@ class Days:
             p["blocks"] = [x for x in b if x["e"] > x["s"]]
             self.save(day, p)
         return note
+
+    def day_off(self, ts):
+        """He asked for her day: everything left of it becomes free."""
+        p, n = self.ensure(ts), 0
+        for x in list(p["blocks"]):
+            if x["e"] > ts and x["state"] in ("work", "busy", "travel", "family"):
+                n += 1
+                i = p["blocks"].index(x)
+                new = {**x, "s": max(ts, x["s"]), "state": "free", "what": f"free for him; she got out of this: {x['what']}"}
+                p["blocks"][i:i + 1] = ([{**x, "e": ts}] if x["s"] < ts else []) + [new]
+        if n:
+            self.save(daykey(ts), p)
+        return "She cancelled what was left of her plans today to be with him, and tells him so happily." if n else "She is free today anyway, and tells him she is all his."
 
     def festival(self, day):
         return FESTIVALS.get(day) or FESTIVALS.get(day[5:]) or ""

@@ -38,7 +38,8 @@ class Hub:
     def body(self):
         """Telegram, if his last message came from there."""
         last = self.store.q("SELECT via FROM messages WHERE who='him' ORDER BY id DESC LIMIT 1")
-        return self.telegram if last and last[0]["via"] == "telegram" else None
+        web = last and last[0]["via"] == "web" and time.time() - self.watched_at < 120      # he is reading in the web app right now
+        return None if web or not last else self.telegram
 
     def online(self, yes):
         self.state = "online" if yes else ""

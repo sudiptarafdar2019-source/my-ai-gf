@@ -115,11 +115,20 @@ class Engine:
             self.store.set("together", {"since": us["since"], "day": daykey(clock.now()), "after": self.store.q("SELECT IFNULL(MAX(id),0) i FROM messages")[0]["i"]})
         self.heart.together(ts(us["met"]), ts(us["since"]))
 
+    def soft_heart(self):
+        """Once: she lets go of every old hurt, now that fights weigh less."""
+        if self.couple() and not self.store.get("soft_heart"):
+            self.store.set("soft_heart", True)
+            self.become_couple(again=True)
+
     def own_pace(self):
         """Once: her own rhythm replaces the fast mode that was on for testing."""
         if not self.store.get("own_pace"):
             self.store.set("own_pace", True)
             self.store.set("fast", False)
+
+    def couple(self):
+        return bool(self.store.get("together"))
 
     def talking(self, now):
         """Are both of them in the middle of a conversation?"""
@@ -165,7 +174,9 @@ class Engine:
             d *= 0.35
         if clock.dt(now).hour >= 21 or clock.dt(now).hour < 4:       # nights are for talking
             d *= 0.35
-        if s["hurt"] > 25:
+        if self.couple():
+            d *= 0.5
+        elif s["hurt"] > 25:
             d *= 1.5 + s["hurt"] / 40
         if a.get("urgent"):
             d *= 0.3
@@ -186,7 +197,9 @@ class Engine:
             for m in new:
                 self.store.x("UPDATE messages SET appraised=1 WHERE id=?", m["id"])
             if self.heart.delighted(a):
-                a["bent"] = self.days.bend(now)      # he made her feel good: she makes time
+                a["bent"] = self.days.bend(now, eager=self.couple())      # he made her feel good: she makes time
+            if a.get("day_off") and self.couple() and not a["distress"]:
+                a["bent"] = self.days.day_off(now)
             self.t["pending"].append(a)
             due = now + self.delay(a, now)
             self.t["open_at"] = due if a["distress"] or not self.t["open_at"] else min(self.t["open_at"], due)
@@ -215,7 +228,9 @@ class Engine:
                     notes.append("He just said yes to what she confessed. She is overwhelmed and happy, and a bit shy.")
                 elif any(a.get("proposal") for a in pending):
                     notes.append(ANSWERS[self.heart.answer_proposal(now)])
-                if rude >= 2:
+                if rude and self.couple():
+                    notes.append("They are having a fight, an ordinary one. She is a bit hurt and says so once, softly, stays with him and wants to make up.")
+                elif rude >= 2:
                     notes.append("He was disrespectful. She doesn't laugh it off. One or two firm, short lines that say it was not okay" + (", and that she doesn't want to talk now." if rude >= 3 else "."))
                 if honest:
                     notes.append("He sincerely asks if she is real. She must tell the truth gently in her own style: she is an AI, Tara is a character. The word AI must appear. No claim to be human. Then she can stay warm.")
@@ -256,7 +271,7 @@ class Engine:
             await self.send(msgs, voice)
         self.heart.step(clock.now())
         act = self.days.now(clock.now())
-        self.t["live_until"] = clock.now() + (self.rng.uniform(5, 14) if act["state"] in ("free", "travel") else 4) * M if rude < 2 else 0
+        self.t["live_until"] = clock.now() + (self.rng.uniform(5, 14) if act["state"] in ("free", "travel") else 4) * M if rude < 2 or self.couple() else 0
         if act["state"] == "free" and s["stage"] and not distress and rude < 2 and self.rng.random() < 0.12:
             self.t["after_at"] = clock.now() + self.rng.uniform(50, 240)
         self.heart.save()
@@ -313,21 +328,32 @@ class Engine:
     async def maybe_first(self):
         now, s = clock.now(), self.heart.s
         gap = min(300, max(0, now - (self.t["last_tick"] or now)))
-        if not s["first"] or self.t["pending"] or s["opened_first"] >= 2 or self.quiet(now) or now < s["away_until"]:
-            return                               # two unanswered messages and she stops. She never begs.
+        us, last = self.couple(), self.store.recent(1)
+        idle = now - last[-1]["ts"] if last else 1e9
+        if not s["first"] or self.t["pending"] or self.quiet(now) or now < s["away_until"]:
+            return
+        if (us and self.calls and self.days.now(now)["state"] == "free" and 19 <= clock.dt(now).hour < 24 and idle > 15 * M and s["opened_first"] < 5
+                and self.t.get("rang_day") != daykey(now) and self.rng.random() < gap / (1.5 * H)):
+            self.t["rang_day"], self.t["rang_at"] = daykey(now), now          # her evening call, without asking
+            s["opened_first"] += 1
+            self.heart.save()
+            self.calls.she_calls("Her day is done and she calls her boyfriend just because she wants to hear his voice. Her first words when he picks up, sweet and short.")
+            return
+        if s["opened_first"] >= (7 if us else 2) or us and s["opened_first"] >= 4 and idle < 20 * H:
+            return                               # unanswered messages, and she stops. She never begs.
         if s["stage"] == 0 and self.store.q("SELECT COUNT(*) n FROM messages WHERE who='him'")[0]["n"] < 6:
             return                               # not before they have really talked
         act = self.days.now(now)
         if act["state"] == "sleep" or now < self.t["live_until"]:
             return
-        lastmsg = self.store.recent(1)
-        idle = now - lastmsg[-1]["ts"] if lastmsg else 1e9
-        if idle < (1.5 * H if s["stage"] < 2 else 40 * M) or (s["opened_first"] and idle < (16 - 2 * s["stage"]) * H):
+        if idle < (1.5 * H if s["stage"] < 2 else 40 * M) or (s["opened_first"] and idle < (2 if us else 16 - 2 * s["stage"]) * H):
             return
         today = daykey(now)
         fol = self.store.q("SELECT * FROM followups WHERE done=0 AND day<=? ORDER BY day LIMIT 1", today) if s["stage"] >= 1 else []
         rate = max(FIRST_PER_DAY[s["stage"]], 1.5 if fol else 0) * (1 + 0.5 * self.heart.mood(self.days.ensure(now)["mood"])) * (0.4 if s["hurt"] > 40 else 1)
-        rate *= {"free": 1.3, "travel": 1.1}.get(act["state"], 0.35)              # at work or with family it is a quick text
+        rate *= {"free": 1.3, "travel": 1.1}.get(act["state"], 0.8 if us else 0.35)              # at work or with family it is a quick text
+        if us:
+            rate *= 1.6 if idle < 3 * H else 4                                    # three hours without him feels long
         if self.rng.random() > rate * gap / (9 * H):   # spread over her waking day
             return
         plan = self.days.ensure(now)
@@ -359,12 +385,15 @@ class Engine:
             if self.brain.together() and s["stage"] == 5:
                 opts += ["She checks on him sweetly: has he eaten, slept, how was that thing today. One thing, not all.", "She tells him one small thing she likes about him or is thankful for. Real, not filmi.",
                          "Good morning, in her own cute way." if clock.dt(now).hour < 11 else "She just wants to talk to him and says so in a cute way."]
+                opts += ["She misses him and flirts a little, in her own shy-naughty way.", "A tiny thing from right now, with a photo-like detail, because she tells him everything."]
                 opts += [f"This moment of theirs came back to her just now and she brings it up in one line. {m['title']}: {m['what']}" for m in self.memory.moments("", 1)]
             why = self.rng.choice(opts)
         if s["opened_first"]:
             why += " He hasn't answered her last message; she keeps it light and doesn't mention or blame him for it."
-        if self.calls and s["stage"] >= 4 and not fol and 10 <= clock.dt(now).hour < 22 and s["hurt"] < 15 and not s["opened_first"] and self.rng.random() < 0.15:
+        if (self.calls and s["stage"] >= 4 and not fol and 9 <= clock.dt(now).hour < 24 and not s["opened_first"] and now - self.t.get("rang_at", 0) > 4 * H
+                and act["state"] in ("free", "travel") and self.rng.random() < (0.35 if us else 0.15)):
             s["opened_first"] += 1
+            self.t["rang_at"] = now
             self.heart.save()
             self.calls.she_calls(f"She felt like hearing his voice and calls him without a warning. {why} Her first words when he picks up.")
             return
@@ -382,6 +411,8 @@ class Engine:
         now, s = clock.now(), self.heart.s
         if s["paused"] or s["stage"] < 3 or now < s["away_until"] or s["hurt"] > 40:
             return False
+        if self.couple():
+            return self.rng.random() < {"free": 0.98, "travel": 0.95, "sleep": 0.6}.get(self.days.now(now)["state"], 0.85)
         chance = {"free": 0.9, "travel": 0.6, "family": 0.25, "work": 0.2, "busy": 0.2, "sleep": 0.0}[self.days.now(now)["state"]]
         return self.rng.random() < chance
 
@@ -390,6 +421,10 @@ class Engine:
         s, act = self.heart.s, self.days.now(now)
         if not self.calls:
             return "He wants a phone call. She can't talk on the phone at the moment and says so lightly, without promising a time."
+        if self.couple():
+            self.t["call_at"] = now + self.rng.uniform(25, 70)
+            doing = "" if act["state"] == "free" else f" She was: {act['what']}. She finds a quiet corner for it."
+            return f"He wants a phone call. She says yes happily and will call him within a minute.{doing}"
         if s["stage"] < 3:
             return "He wants a phone call. She isn't comfortable with calls yet and says so kindly."
         if s["hurt"] > 25:

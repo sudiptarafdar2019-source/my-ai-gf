@@ -175,7 +175,8 @@ class Calls:
         if self.busy:
             return
         if not self.eng.picks_up():
-            await self.eng.hear("[he called her on Telegram; she didn't pick up]", "call", via="telegram")
+            self.eng.store.add_message(clock.now(), "him", "[he called her on Telegram; she couldn't pick up]", "call", via="telegram")
+            self.eng.t["call_at"] = clock.now() + self.eng.rng.uniform(60, 240) if self.eng.couple() else 0      # she calls back
             return
         await self.run("He is calling her and she picks up. Her first words, short, the way she answers his call.", wait=self.eng.rng.uniform(2, 7))
 

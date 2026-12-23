@@ -50,7 +50,7 @@ class Heart:
             h = max(0, (now - s["updated"]) / 3600)
             s["fast"] *= 0.5 ** (h / 2)                       # a sharp feeling fades in hours
             s["slow"] = 0.15 + (s["slow"] - 0.15) * 0.5 ** (h / 30)  # a mood lasts days
-            s["hurt"] = clamp(s["hurt"] - 2.0 * h / 24)       # hurt mostly needs repair, not time
+            s["hurt"] = s["hurt"] * 0.5 ** (h / 3) if self.store.get("together") else clamp(s["hurt"] - 2.0 * h / 24)     # a couple gets over it in hours
         s["updated"] = now
 
     def days(self, now=None):
@@ -79,6 +79,12 @@ class Heart:
         s["remembered"] += rem
         early = 0.35 if s["trust"] < 20 else 1
 
+        couple = bool(self.store.get("together"))
+        if couple:                         # two years of love: insisting is normal and a fight is only a fight
+            push, flood, rude_hurts = 0, 0, 0.2
+        else:
+            rude_hurts = 1
+
         up = dict(
             trust=0.7 * honest + 0.45 * kind + 1.8 * rem + (1.2 if a.get("accepts_no") else 0) + (0.6 * sorry if s["hurt"] > 5 else 0),
             comfort=0.8 * kind + 0.8 * fun + 0.6 * effort + 1.0 * rem,
@@ -98,16 +104,19 @@ class Heart:
             respect=2.5 * push + 8 * rude + 5 * lie,
         )
         for k, v in down.items():
-            s[k] = clamp(s[k] - v)
+            s[k] = clamp(s[k] - v * rude_hurts)
         close = 0.6 + s["stage"] * 0.15    # closer people can hurt her more
-        s["hurt"] = clamp(s["hurt"] + close * (7 * rude + 2 * max(0, push - 1) + 10 * lie + 8 * broke) - 5 * sorry - (1.5 * kind if s["hurt"] else 0))
+        if couple:
+            s["hurt"] = clamp(s["hurt"] + 5 * rude + 8 * lie + 4 * broke - 14 * sorry - 6 * kind - 4 * fun, 0, 30)
+        else:
+            s["hurt"] = clamp(s["hurt"] + close * (7 * rude + 2 * max(0, push - 1) + 10 * lie + 8 * broke) - 5 * sorry - (1.5 * kind if s["hurt"] else 0))
 
         hit = clamp(float(a.get("valence") or 0), -2, 2) / 2
         if rude:
-            hit = -1
+            hit = -0.4 if couple else -1
         s["fast"] = clamp(s["fast"] * 0.5 + hit, -1, 1)
         s["slow"] = clamp(s["slow"] + hit * 0.12, -1, 1)
-        if rude >= 3:
+        if rude >= 3 and not couple:
             s["away_until"] = now + self.rng.uniform(16, 40) * 3600
         self.store.x("INSERT INTO feelings VALUES(?,?,?,?,?,?,?,?)", now, s["stage"], self.mood(),
                      *(s[k] for k in ("trust", "comfort", "attraction", "respect", "hurt")))
@@ -116,6 +125,8 @@ class Heart:
     def delighted(self, a):
         """Did he make her feel good enough to change her plans for him?"""
         s, g = self.s, lambda k: clamp(float(a.get(k) or 0), 0, 3)
+        if self.store.get("together"):
+            return not a.get("distress") and (bool(a.get("asks_time")) or g("kindness") + g("humor") + g("effort") >= 3)
         if a.get("distress") or g("disrespect") or g("pressure") >= 2 or s["hurt"] > 15 or s["paused"]:
             return False
         joy = g("kindness") + g("humor") + g("effort") + g("honesty") + (3 if a.get("remembered") else 0) + max(0, float(a.get("valence") or 0))
@@ -138,6 +149,8 @@ class Heart:
     def step(self, now=None):
         """Friendship grows by itself. Romance never does: that needs a question and a 'yes'."""
         s = self.s
+        if self.store.get("together"):
+            return                             # a fight never changes what they are
         st = s["stage"]
         n = NEED.get(st, {})
         broken = st and (s["hurt"] > 65 or any(s[k] < n[k] - 14 for k in ("trust", "comfort", "respect", "attraction") if k in n))
@@ -179,11 +192,13 @@ class Heart:
         s = self.s
         return clamp(0.6 * s["fast"] + s["slow"] + 0.35 * day_mood - s["hurt"] / 120, -1, 1)
 
-    def words(self, day_mood=0.0):
+    def words(self, day_mood=0.0, couple=False):
         s, m = self.s, self.mood(day_mood)
         mood = ("very low" if m < -0.55 else "low, a bit irritable" if m < -0.2 else "flat, ordinary" if m < 0.1
                 else "fairly good" if m < 0.45 else "happy and playful")
         out = [f"Mood right now: {mood}."]
+        if couple:
+            return "Mood right now: " + mood.replace("irritable", "needy") + ". With him she stays sweet in any mood."
         if s["hurt"] > 40:
             out.append("She is deeply hurt by him. Short, dry replies. She says it if he asks sincerely. She does not pretend all is fine.")
         elif s["hurt"] > 15:
