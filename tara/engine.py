@@ -4,6 +4,7 @@ from .brain import ANSWERS, Brain, ago
 from .config import ROOT, Settings, clock
 from .day import Days, at, clean, daykey, weather
 from .phone import Phone
+from .photos import NO, Photos
 from .heart import ASK_AI, DAY, DISTRESS, STAGES, Heart
 from .llm import LLMDown
 from .memory import Memory
@@ -20,7 +21,7 @@ DELAY = {
 FIRST_PER_DAY = [0.8, 1.2, 2.2, 3, 4, 5]      # how often she writes first, on average, if he answers her
 AI_LINE = "sach bolun? main AI hoon. Tara ek character hai, insaan nahi"
 HELP = ("Commands (she never sees these):\n/pause and /resume\n/fast (she answers within seconds) and /normal (lifelike waiting)\n/quiet 1 8 (hours when she won't write first)\n/status\n/forget last (removes the last exchange)\n"
-        "/forget everything confirm (erases all of it)\n/scores (spoils the mystery)\n/together (your two years as a couple, with no open fight)\n/testcall (she calls you now, to test calls)")
+        "/forget everything confirm (erases all of it)\n/scores (spoils the mystery)\n/together (your two years as a couple, with no open fight)\n/testcall (she calls you now, to test calls)\n/newface (makes a new face for her photos and shows it to you)")
 
 
 class Engine:
@@ -29,9 +30,11 @@ class Engine:
         self.store, self.body, self.voice = store, body, voice
         self.heart, self.days, self.memory = Heart(store, self.rng), Days(store, self.rng), Memory(store, self.rng)
         self.phone = Phone(llm, store, self.rng)
+        self.photos = Photos(llm, store, self.rng)
         self.brain = Brain(llm, store, self.heart, self.memory, self.days, self.phone)
         self.t = {"open_at": 0, "live_until": 0, "pending": [], "last_tick": 0, "retry_at": 0, **(store.get("timing") or {})}
         self.last_error = ""
+        self.ready = None                          # a photo that is made but not sent yet, so a failed reply never pays twice
         self.calls, self.in_call = None, False     # set when Telegram calls are on
 
     def save(self):
@@ -211,7 +214,7 @@ class Engine:
         now, s = clock.now(), self.heart.s
         waited = now - self.store.q("SELECT MIN(ts) t FROM messages WHERE who='him' AND seen=0")[0]["t"]
         n = sum(a["n"] for a in pending)
-        link = ""
+        link, pic = "", None
         notes, distress, honest = [], any(a["distress"] for a in pending), any(a.get("asks_if_ai") == "sincere" for a in pending)
         snapshot = {**s, "gains": dict(s["gains"])}
         rude = max(float(a.get("disrespect") or 0) for a in pending)
@@ -247,12 +250,16 @@ class Engine:
                     link = seen["url"] if seen else ""
                     notes.append(f"She just looked this up on her phone. What she found: {seen['found']} {link}" if seen
                                  else "She tried to look it up on her phone but found nothing useful. She says so and doesn't guess.")
+                if any(a.get("photo") in ("her", "thing") for a in pending) and (rude < 2 or self.couple()):
+                    pic, note = self.ready or await self.photo_for([a for a in pending if a.get("photo") in ("her", "thing")][-1])
+                    self.ready = (pic, note) if pic else None
+                    notes.append(note)
             if n > 5:
                 notes.append(f"He sent {n} messages in a row while she was away.")
             if waited > 40 * M:
                 notes.append(f"She is replying after {ago(waited)}. Mention why only if natural (she was: asleep, at work, with family), and don't over-apologise.")
             last = self.store.q("SELECT kind FROM messages WHERE who='him' ORDER BY id DESC LIMIT 1")[0]["kind"]
-            voice_ok = bool(self.voice and s["stage"] >= 2 and not distress and not honest and (last == "voice" or self.rng.random() < 0.12))
+            voice_ok = bool(self.voice and not pic and s["stage"] >= 2 and not distress and not honest and (last == "voice" or self.rng.random() < 0.12))
             msgs, voice = await self.brain.write(" ".join(["Write her reply to his latest message(s)."] + notes),
                                                  " ".join(a["text"] + " " + " ".join(map(str, a.get("recall") or [])) for a in pending), voice_ok, link)
         except LLMDown:
@@ -267,8 +274,9 @@ class Engine:
         self.store.x("UPDATE messages SET seen=1 WHERE who='him' AND appraised=1")
         s["opened_first"] = 0
         await self.body.open()
-        if msgs or voice:
-            await self.send(msgs, voice)
+        if msgs or voice or pic:
+            await self.send(msgs, voice, pic)
+        self.ready = None
         self.heart.step(clock.now())
         act = self.days.now(clock.now())
         self.t["live_until"] = clock.now() + (self.rng.uniform(5, 14) if act["state"] in ("free", "travel") else 4) * M if rude < 2 or self.couple() else 0
@@ -299,7 +307,29 @@ class Engine:
             self.t["scroll_at"] = now + self.rng.uniform(4, 9) * H
             await self.phone.scroll([m["text"] for m in self.store.q("SELECT text FROM memories WHERE kind='him' AND importance>=2 LIMIT 40")])
 
-    async def send(self, msgs, voice=""):
+    def moment(self):
+        now = clock.now()
+        plan, act = self.days.ensure(now), self.days.now(now)
+        return f"Now: {clock.dt(now):%A %d %B, %H:%M} in Shimla. Weather: {plan['weather'] or 'unknown, so nothing special'}. Tara is: {act['what']} ({act['state']})."
+
+    async def photo_for(self, a):
+        """He asked for a photo. Returns the photo, or None, and what she should know when she writes."""
+        wish = str(a.get("photo_wish") or a["text"])[:400]
+        if a.get("photo_sexual") or NO.search(a["text"]):
+            return None, "He asked for a nude or sexual photo. She never sends those. She says no once, softly and shyly, without scolding, and offers a normal cute one instead."
+        if a["photo"] == "her" and self.heart.s["stage"] < 2:
+            return None, "He asked for her photo. She doesn't send her photo to someone she hardly knows yet, and says so kindly."
+        pic = await self.photos.take(self.moment(), wish)
+        if isinstance(pic, dict):
+            return pic, f"She is sending him the photo he asked for, together with this message. On it: {pic['shot']}"
+        return None, {"refused": "He asked for a photo she can't send. She says so softly and offers an ordinary one of herself or her day.",
+                      "limit": "He asked for another photo. She has sent enough for today and promises one tomorrow, sweetly.",
+                      "failed": "He asked for a photo, but it won't go through right now. She says so and doesn't claim it was sent."}[pic]
+
+    async def send(self, msgs, voice="", pic=None):
+        if pic:
+            await self.body.photo(pic["data"], pic["ext"])
+            self.store.add_message(clock.now(), "tara", f"[photo she sent: {pic['shot']}]", "photo", media=self.photos.keep(pic["data"], pic["ext"]))
         if voice and self.voice:
             audio = await self.voice.speak(voice)
             if audio:
@@ -385,7 +415,7 @@ class Engine:
             if self.brain.together() and s["stage"] == 5:
                 opts += ["She checks on him sweetly: has he eaten, slept, how was that thing today. One thing, not all.", "She tells him one small thing she likes about him or is thankful for. Real, not filmi.",
                          "Good morning, in her own cute way." if clock.dt(now).hour < 11 else "She just wants to talk to him and says so in a cute way."]
-                opts += ["She misses him and flirts a little, in her own shy-naughty way.", "A tiny thing from right now, with a photo-like detail, because she tells him everything."]
+                opts += ["She misses him and flirts a little, in her own shy-naughty way.", "A tiny thing from right now, because she tells him everything."]
                 opts += [f"This moment of theirs came back to her just now and she brings it up in one line. {m['title']}: {m['what']}" for m in self.memory.moments("", 1)]
             why = self.rng.choice(opts)
         if s["opened_first"]:
@@ -397,11 +427,18 @@ class Engine:
             self.heart.save()
             self.calls.she_calls(f"She felt like hearing his voice and calls him without a warning. {why} Her first words when he picks up.")
             return
-        msgs, voice = await self.brain.write(f"{ago(min(idle, 30 * DAY))} since the last message. SHE writes first. {why}", why, bool(self.voice and s["stage"] >= 2 and self.rng.random() < 0.15))
-        if msgs or voice:
+        pic = None
+        if us and self.store.get("photo_first") != today and self.photos.left() > 1 and self.rng.random() < 0.3:      # about one a day, unasked
+            self.store.set("photo_first", today)
+            pic = await self.photos.take(self.moment())
+            pic = pic if isinstance(pic, dict) else None
+            if pic:
+                why = f"She just took a photo and sends it to him together with this message, because she wants him to see it. On it: {pic['shot']}"
+        msgs, voice = await self.brain.write(f"{ago(min(idle, 30 * DAY))} since the last message. SHE writes first. {why}", why, bool(self.voice and not pic and s["stage"] >= 2 and self.rng.random() < 0.15))
+        if msgs or voice or pic:
             s["opened_first"] += 1
             await self.body.open()
-            await self.send(msgs, voice)
+            await self.send(msgs, voice, pic)
             self.t["live_until"] = clock.now() + 5 * M
         self.heart.save()
 
@@ -491,9 +528,16 @@ class Engine:
                 out = "She will call you on Telegram in a few seconds. This works at any stage, to test the sound."
             else:
                 out = "Calls are off. They need her Telegram account and a Sarvam key."
+        elif c[0] == "/newface":
+            try:
+                face = await self.photos.face(new=True)
+                await self.body.photo(face, "jpg")
+                out = "This is her face in photos from now on. Send /newface again for another one."
+            except LLMDown as e:
+                out = f"That didn't work: {e}"
         elif c[0] == "/status":
             out = (f"Running{' (paused)' if s['paused'] else ''}. AI cost so far: ${self.store.get('cost', 0):.2f}. "
-                   f"Messages: {self.store.q('SELECT COUNT(*) n FROM messages')[0]['n']}. Telegram: {self.store.get('telegram_status', 'not set up')}. Calls: {'on' if self.calls else 'off'}. Replies: {'fast' if self.store.get('fast') else 'normal'}. Now: {self.days.now(clock.now())['what']}. Next look at her phone: {f"about {clock.dt(self.t['open_at']):%H:%M}" if self.t['pending'] else 'when you write'}. Last problem: {self.last_error or 'none'}.")
+                   f"Messages: {self.store.q('SELECT COUNT(*) n FROM messages')[0]['n']}. Telegram: {self.store.get('telegram_status', 'not set up')}. Calls: {'on' if self.calls else 'off'}. Photos left today: {max(0, self.photos.left())}{' (last problem: ' + self.store.get('photo_trouble') + ')' if self.store.get('photo_trouble') else ''}. Replies: {'fast' if self.store.get('fast') else 'normal'}. Now: {self.days.now(clock.now())['what']}. Next look at her phone: {f"about {clock.dt(self.t['open_at']):%H:%M}" if self.t['pending'] else 'when you write'}. Last problem: {self.last_error or 'none'}.")
         elif c[0] == "/scores":
             out = STAGES[s["stage"]] + "\n" + "\n".join(f"{k}: {s[k]:.0f}" for k in ("trust", "comfort", "attraction", "respect", "hurt"))
         elif c[:2] == ["/forget", "last"]:
@@ -508,6 +552,8 @@ class Engine:
             for t in ("messages", "memories", "days", "followups", "feelings", "log"):
                 self.store.x(f"DELETE FROM {t}")
             self.store.x("DELETE FROM kv WHERE k NOT LIKE 'app_%' AND k NOT IN ('peer','tg_last','telegram_status','version','cost','late_nights','own_pace','soft_heart')")   # keeps you signed in and connected
+            for f in [*(Settings.data / "photos").glob("[0-9]*"), *(Settings.data / "voice").glob("*.ogg")]:
+                f.unlink()
             self.heart, self.memory = Heart(self.store, self.rng), Memory(self.store, self.rng)
             self.phone.store.set("feed", [])
             self.brain.heart, self.brain.memory = self.heart, self.memory

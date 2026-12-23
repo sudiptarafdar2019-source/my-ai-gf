@@ -55,6 +55,7 @@ In the chat you can also type `/pause`, `/resume`, `/fast`, `/normal`, `/quiet 1
 | `tara/engine.py` | When she reads, replies and writes first |
 | `tara/web.py`, `web/` | The app |
 | `tara/phone.py` | Her web searches and the things she finds while scrolling |
+| `tara/photos.py` | Her everyday photos |
 | `tara/telegram.py` | Her own Telegram account, for chat |
 | `tara/calls.py` | Real calls on Telegram, both ways |
 | `data/` | On the server only: her memory, your keys, daily backups. Never share it |
@@ -65,6 +66,7 @@ To change the database, add a new file such as `db/migrations/003_name.sql`. Nev
 
 - An automated Telegram user account carries some risk of a ban. Her memory is stored here, so it survives.
 - She looks things up with real web searches, at most 12 a day (about 1 to 2 US cents each). Set `WEB_SEARCHES` in `data/.env` to change it, 0 for off. She reads about videos; she can't watch them.
+- She sends everyday photos of herself, her moment or a thing when you ask, and about one a day by herself. They are made by an image model (about 4 US cents each, at most 8 a day; `PHOTOS_PER_DAY` in `data/.env`, 0 for off). Her face is made once and kept in `data/photos`; `/newface` makes another. Photos are always clothed and never sexual.
 - Calls need her Telegram account and a Sarvam key. Each call uses paid AI and voice credit, and ends after about 25 minutes.
 - What is said on a call goes to Sarvam (speech) and OpenRouter (words). The text is kept in her memory; the sound is not saved.
 - Calls use [py-tgcalls](https://github.com/pytgcalls/pytgcalls) (LGPL-3.0).

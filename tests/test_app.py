@@ -37,7 +37,7 @@ async def sign_in(c):
 
 def test_everything_private_needs_a_password(site):
     async def f(c):
-        for p in ("/api/chat", "/api/feelings", "/api/push", "/api/voice/1.ogg"): assert (await c.get(p)).status == 401
+        for p in ("/api/chat", "/api/feelings", "/api/push", "/api/voice/1.ogg", "/api/photo/1.jpg"): assert (await c.get(p)).status == 401
         assert (await c.post("/api/send", json={"text": "x"})).status == 401
         assert (await c.get("/api/chat", headers={"Cookie": "tara=99999999999.é"})).status == 401
         assert (await c.get("/health")).status == 200 and (await c.get("/")).status == 200
@@ -77,6 +77,19 @@ def test_chat_through_the_web(site):
         assert not d["messages"] and "Running" in d["notices"][0]
         await c.post("/api/send", json={"text": "/forget everything confirm"}, headers=h)
         assert (await (await c.get("/api/chat", headers=h)).json())["messages"] == []     # still signed in, chat empty
+    use(site, f)
+
+
+def test_photo_in_the_web_app(site):
+    async def f(c):
+        me = await sign_in(c)
+        folder = Settings.data / "photos"; folder.mkdir()
+        for n in ("5.jpg", "face.jpg"): (folder / n).write_bytes(b"\xff\xd8\xff")
+        site[0].store.add_message(clock.now(), "tara", "[photo she sent: chai]", "photo", media="5.jpg")
+        m = (await (await c.get("/api/chat", headers=me)).json())["messages"][-1]
+        assert m["media"] == "5.jpg" and m["text"] == ""
+        r = await c.get("/api/photo/5.jpg", headers=me); assert r.status == 200 and r.content_type == "image/jpeg"
+        for n in ("face.jpg", "6.jpg"): assert (await c.get("/api/photo/" + n, headers=me)).status == 404
     use(site, f)
 
 

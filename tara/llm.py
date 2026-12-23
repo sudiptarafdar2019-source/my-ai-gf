@@ -71,6 +71,23 @@ class LLM:
                 await asyncio.sleep(1.5)
         raise LLMDown(f"{type(err).__name__}: {err}")
 
+    async def picture(self, prompt, reference=None):
+        """Makes one image. Returns its bytes and file ending."""
+        body = {"model": Settings.model_photo, "prompt": prompt, "aspect_ratio": "4:5", "resolution": "1K"}
+        if reference:
+            kind = "png" if reference[:4] == b"\x89PNG" else "webp" if reference[:4] == b"RIFF" else "jpeg"
+            body["input_references"] = [{"type": "image_url", "image_url": {"url": f"data:image/{kind};base64," + base64.b64encode(reference).decode()}}]
+        try:
+            r = await self.http.post("https://openrouter.ai/api/v1/images", json=body, timeout=120)
+            if r.status_code >= 400:
+                raise LLMDown(f"photo: OpenRouter said {r.status_code}: {r.text[:120]}")
+            d = r.json()
+            self.on_cost(float((d.get("usage") or {}).get("cost") or 0))
+            data = base64.b64decode(d["data"][0]["b64_json"])
+            return data, {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[d["data"][0].get("media_type") or "image/png"]
+        except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
+            raise LLMDown(f"photo: {type(e).__name__}: {e}"[:200])
+
     async def look(self, jpeg):
         """One line about a photo he sent."""
         url = "data:image/jpeg;base64," + base64.b64encode(jpeg).decode()

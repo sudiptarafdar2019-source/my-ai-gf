@@ -32,6 +32,8 @@ class Settings:
     model_call = env("MODEL_CALL", model_think)   # calls need a fast one
     model_backup = env("MODEL_BACKUP", "deepseek/deepseek-v4.1-flash")
     web_searches = int(env("WEB_SEARCHES", "12"))   # most web searches in one day; 0 turns them off
+    model_photo = env("MODEL_PHOTO", "google/gemini-nano-banana-2.1")   # must accept a reference image
+    photos_per_day = int(env("PHOTOS_PER_DAY", "8"))   # 0 turns her photos off
     app_password = env("APP_PASSWORD")        # opens the web app
     public_url = env("PUBLIC_URL")            # set by install.sh
     version = env("TARA_VERSION", "dev")

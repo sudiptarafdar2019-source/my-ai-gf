@@ -21,6 +21,8 @@ async def check():
     await attempt("AI that understands yours", llm.json("think", ask, "Go.", max_tokens=100), lambda r: r.get("hello"))
     if Settings.web_searches:
         await attempt("Web search on her phone", llm.web(LOOK_UP, "Search for: Kalka Shimla railway official page"), lambda r: r.get("found") and r.get("url"))
+    if Settings.photos_per_day:
+        await attempt("Her photos", llm.picture("A phone photo of a cup of chai on a wooden café table, window light, no people, no text."), lambda r: len(r[0]) > 5000)
     if Settings.sarvam_key:
         from .voice import Voice
         v = Voice()

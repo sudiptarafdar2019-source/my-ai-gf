@@ -52,6 +52,12 @@ class TelegramBody:
         f.name = "voice.ogg"
         await self.c.send_file(self.peer, f, voice_note=True)
 
+    async def photo(self, data, ext):
+        f = io.BytesIO(data)
+        f.name = f"photo.{ext}"
+        async with self.c.action(self.peer, "photo"):
+            await self.c.send_file(self.peer, f)
+
     async def system(self, t):
         await self.c.send_message(self.peer, "⚙️ " + t, parse_mode=None)
 

@@ -31,7 +31,12 @@ function add(m) {
   if (day !== lastDay) { $("list").append(el("div", "day", day)); lastDay = day; lastWho = ""; }
   const b = el("div", `msg ${m.who}${m.who !== lastWho ? " turn" : ""}`);
   lastWho = m.who;
-  if (m.media) { const a = el("audio"); a.controls = true; a.preload = "none"; a.src = "/api/voice/" + m.media; b.append(a); }
+  if (m.media && m.kind === "photo") {
+    const p = el("img"), list = $("list"); p.alt = "Photo from Tara (AI-made)"; p.src = "/api/photo/" + m.media;
+    p.onload = () => { if (list.scrollHeight - list.scrollTop - list.clientHeight < p.height + 150) list.scrollTop = list.scrollHeight; };
+    b.append(p);
+  }
+  else if (m.media) { const a = el("audio"); a.controls = true; a.preload = "none"; a.src = "/api/voice/" + m.media; b.append(a); }
   else m.text.split(/(https?:\/\/[^\s<>"')\]]+)/).forEach((part, i) => {
     if (i % 2 === 0) return b.append(part);
     const a = el("a", "", part.replace(/^https?:\/\/(www\.)?/, "").slice(0, 45)); a.href = part; a.target = "_blank"; a.rel = "noopener noreferrer"; b.append(a);

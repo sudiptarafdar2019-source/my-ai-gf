@@ -20,6 +20,7 @@ class SimBody:
         self.show(f"  [{clock.dt():%a %H:%M}] Tara: {t}")
 
     async def voice(self, b): await self.text("(voice note)")
+    async def photo(self, data, ext): await self.text("(photo)")
 
     async def system(self, t):
         self.sys.append(t)

@@ -35,6 +35,7 @@ class Web:
         app.router.add_get("/api/push", self.push_key)
         app.router.add_post("/api/push", self.push_add)
         app.router.add_get(r"/api/voice/{name:\d+\.ogg}", self.voice)
+        app.router.add_get(r"/api/photo/{name:\d+\.(?:png|jpg|webp)}", self.photo)
 
     # ---- who may come in
     def sign(self, until):
@@ -104,6 +105,8 @@ class Web:
         for m in rows:
             if m["who"] == "him" and m["kind"] == "photo":
                 m["text"] = "📷 " + re.sub(r"^\[he sent a photo:.*?\]\s*", "", m["text"])
+            elif m["kind"] == "photo":
+                m["text"] = ""
         seen = self.store.q("SELECT MAX(id) i FROM messages WHERE who='him' AND seen=1")[0]["i"] or 0
         notices, self.hub.notices = self.hub.notices, []
         return web.json_response({"messages": rows, "seen": seen, "last": self.store.q("SELECT MAX(id) i FROM messages")[0]["i"] or 0,
@@ -145,6 +148,13 @@ class Web:
         if not f.is_file():
             raise web.HTTPNotFound()
         return web.FileResponse(f, headers={"Content-Type": "audio/ogg"})
+
+    async def photo(self, r):
+        f = Settings.data / "photos" / r.match_info["name"]
+        if not f.is_file():
+            raise web.HTTPNotFound()
+        return web.FileResponse(f)
+
 
 def make_cert():
     """A private certificate for https://IP:8443, used when there is no public https address."""

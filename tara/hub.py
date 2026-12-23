@@ -69,6 +69,9 @@ class Hub:
     async def voice(self, ogg):
         await self.deliver("🎤 Voice note", lambda b: b.voice(ogg))
 
+    async def photo(self, data, ext):
+        await self.deliver("📷 Photo", lambda b: b.photo(data, ext))
+
     async def deliver(self, preview, send):
         b = self.body()
         if b:

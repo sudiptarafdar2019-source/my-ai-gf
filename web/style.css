@@ -38,6 +38,7 @@ header { display: flex; align-items: center; justify-content: space-between; gap
 .msg time { float: right; margin: 7px 0 -3px 10px; font-size: 11px; color: var(--quiet); white-space: nowrap; }
 .msg time i { font-style: normal; margin-left: 3px; letter-spacing: -4px; padding-right: 4px; }
 .msg time i.seen { color: var(--lamp); }
+.msg img { width: 260px; max-width: 100%; height: auto; border-radius: 10px; margin: 2px 0; }
 .msg audio { display: block; width: 230px; max-width: 100%; }
 .notice { align-self: center; max-width: 90%; margin: 8px 0; padding: 8px 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--quiet); font-size: 14px; white-space: pre-wrap; }
 .note { align-self: center; max-width: 300px; margin: auto; padding: 26px 24px; background: var(--hers); border: 1px solid var(--line); font: italic 19px/1.5 Georgia, "Noto Serif", serif; }

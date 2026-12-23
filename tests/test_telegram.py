@@ -95,3 +95,13 @@ def test_a_refused_message_is_not_lost(tmp_path, monkeypatch):
         hub.telegram = await tg.connect(eng, None, None); eng.store.add_message(clock.now(), "him", "hey", via="telegram"); c.send_message = no
         monkeypatch.setattr(tg.asyncio, "sleep", lambda s, r=asyncio.sleep: r(0)); await eng.send(["haan bolo"])
     asyncio.run(f()); assert eng.store.recent()[-1]["text"] == "haan bolo" and "PEER_FLOOD" in hub.telegram_status()
+
+
+def test_photo_reaches_telegram(tmp_path, monkeypatch):
+    c = FakeClient(); eng, hub = setup(tmp_path, monkeypatch, c); files = []
+    async def send_file(p, f, **k): files.append((f.name, f.read()))
+    c.send_file = send_file
+    async def f():
+        hub.telegram = await tg.connect(eng, None, None); eng.store.add_message(clock.now(), "him", "hey", via="telegram")
+        monkeypatch.setattr(tg.asyncio, "sleep", lambda s, r=asyncio.sleep: r(0)); await eng.send(["dekho"], pic={"data": b"jpg", "ext": "jpg", "shot": "chai"})
+    asyncio.run(f()); assert files == [("photo.jpg", b"jpg")] and c.sent[-1] == "dekho" and "photo" in c.calls
