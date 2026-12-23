@@ -507,7 +507,7 @@ class Engine:
         elif c == ["/forget", "everything", "confirm"]:
             for t in ("messages", "memories", "days", "followups", "feelings", "log"):
                 self.store.x(f"DELETE FROM {t}")
-            self.store.x("DELETE FROM kv WHERE k NOT LIKE 'app_%'")   # keeps you signed in
+            self.store.x("DELETE FROM kv WHERE k NOT LIKE 'app_%' AND k NOT IN ('peer','tg_last','telegram_status','version','cost','late_nights','own_pace','soft_heart')")   # keeps you signed in and connected
             self.heart, self.memory = Heart(self.store, self.rng), Memory(self.store, self.rng)
             self.phone.store.set("feed", [])
             self.brain.heart, self.brain.memory = self.heart, self.memory
