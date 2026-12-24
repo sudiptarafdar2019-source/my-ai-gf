@@ -27,7 +27,7 @@ def env(name, default=""):
 
 class Settings:
     openrouter_key = env("OPENROUTER_API_KEY")
-    model_talk = env("MODEL_TALK", "openai/gpt-6.1-sol")
+    model_talk = env("MODEL_TALK", "anthropic/claude-sonnet-5.6")
     model_think = env("MODEL_THINK", "anthropic/claude-haiku-5.5")
     model_call = env("MODEL_CALL", model_think)   # calls need a fast one
     model_backup = env("MODEL_BACKUP", "deepseek/deepseek-v4.1-flash")
