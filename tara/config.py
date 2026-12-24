@@ -25,15 +25,20 @@ def env(name, default=""):
     return os.environ.get(name, "") or default
 
 
+# Defaults are NSFW-friendly models on OpenRouter (no Claude / GPT guardrails).
+# Every one can be swapped in data/.env without touching the code.
 class Settings:
     openrouter_key = env("OPENROUTER_API_KEY")
-    model_talk = env("MODEL_TALK", "openai/gpt-6.1-sol")
-    model_think = env("MODEL_THINK", "anthropic/claude-haiku-5.5")
-    model_call = env("MODEL_CALL", model_think)   # calls need a fast one
-    model_backup = env("MODEL_BACKUP", "deepseek/deepseek-v4.1-flash")
+    model_talk = env("MODEL_TALK", "sao10k/l3-stardust-70b")            # writes her chat messages and roleplay
+    model_think = env("MODEL_THINK", "gryphe/mythomax-l2-13b")          # understands your messages, plans her day
+    model_call = env("MODEL_CALL", "neverscale/neverdream-v2-7b")       # talks on calls (needs to be fast)
+    model_backup = env("MODEL_BACKUP", "weaverai/weaver-llama-3.3-70b")  # backup if one fails
     web_searches = int(env("WEB_SEARCHES", "12"))   # most web searches in one day; 0 turns them off
-    model_photo = env("MODEL_PHOTO", "google/gemini-nano-banana-2.1")   # must accept a reference image
+    model_photo = env("MODEL_PHOTO", "black-forest-labs/flux.1-kontext-pro")   # must accept a reference image;
+    # for uncensored photos run a local SDXL/Flux checkpoint with LoRAs on the VPS (e.g. Stable Diffusion WebUI
+    # or ComfyUI) and point MODEL_PHOTO at it — see README.
     photos_per_day = int(env("PHOTOS_PER_DAY", "8"))   # 0 turns her photos off
+    nsfw_photos = env("NSFW_PHOTOS") == "1"   # 1 lets her send intimate photos to you (needs an NSFW image model)
     app_password = env("APP_PASSWORD")        # opens the web app
     public_url = env("PUBLIC_URL")            # set by install.sh
     version = env("TARA_VERSION", "dev")

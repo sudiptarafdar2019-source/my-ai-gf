@@ -5,6 +5,7 @@ from .config import ROOT, Settings, clock
 from .day import Days, at, clean, daykey, weather
 from .phone import Phone
 from .photos import NO, Photos
+from .nudes import Nudes
 from .heart import AI_WORD, ASK_AI, DAY, DISTRESS, STAGES, Heart
 from .llm import LLMDown
 from .memory import Memory
@@ -31,6 +32,7 @@ class Engine:
         self.heart, self.days, self.memory = Heart(store, self.rng), Days(store, self.rng), Memory(store, self.rng)
         self.phone = Phone(llm, store, self.rng)
         self.photos = Photos(llm, store, self.rng)
+        self.nudes = Nudes(llm, store, self.rng)
         self.brain = Brain(llm, store, self.heart, self.memory, self.days, self.phone)
         self.t = {"open_at": 0, "live_until": 0, "pending": [], "last_tick": 0, "retry_at": 0, **(store.get("timing") or {})}
         self.last_error = ""
@@ -333,8 +335,14 @@ class Engine:
     async def photo_for(self, a):
         """He asked for a photo. Returns the photo, or None, and what she should know when she writes."""
         wish = str(a.get("photo_wish") or a["text"])[:400]
+        if Settings.nsfw_photos and (a.get("photo_sexual") or NO.search(a["text"])):
+            nude = await self.nudes.send(self.moment(), wish)   # her private camera: intimate photos for him only
+            if isinstance(nude, dict):
+                return nude, f"She is sending him an intimate photo, together with this message. On it: {nude['shot']}"
+            return None, {"refused": "He asked for a photo she isn't in the mood for right now. She says no softly and flirty, maybe promises one later.",
+                          "failed": "He asked for a photo, but it won't go through right now. She says so and doesn't claim it was sent."}[nude]
         if a.get("photo_sexual") or NO.search(a["text"]):
-            return None, "He asked for a nude or sexual photo. She never sends those. She says no once, softly and shyly, without scolding, and offers a normal cute one instead."
+            return None, "He asked for a nude or sexual photo. NSFW_PHOTOS is off, so she never sends those. She says no once, softly and shyly, without scolding, and offers a normal cute one instead."
         if a["photo"] == "her" and self.heart.s["stage"] < 2:
             return None, "He asked for her photo. She doesn't send her photo to someone she hardly knows yet, and says so kindly."
         pic = await self.photos.take(self.moment(), wish)

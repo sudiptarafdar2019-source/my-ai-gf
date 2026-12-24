@@ -22,7 +22,7 @@ class LLM:
         self.on_cost = on_cost or (lambda usd: None)
 
     async def _call(self, model, messages, temperature, max_tokens, tools=None):
-        effort = "low" if model == Settings.model_talk else "none"   # without this, some models spend every token on thinking
+        effort = "low" if model in (Settings.model_talk, Settings.model_call) else "none"   # without this, some models spend every token on thinking
         body = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens + 1200,
                 "response_format": {"type": "json_object"}, "usage": {"include": True}, "reasoning": {"effort": effort}}
         if tools:

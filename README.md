@@ -62,6 +62,36 @@ In the chat you can also type `/pause`, `/resume`, `/fast`, `/normal`, `/quiet 1
 
 To change the database, add a new file such as `db/migrations/003_name.sql`. Never edit one that has already been released.
 
+## Models (all NSFW-friendly — no Claude / ChatGPT guardrails)
+
+Every job below runs through OpenRouter with an uncensored model. Change any of them in `data/.env` (`tara setup` writes that file; no code changes needed). Restart after editing: `systemctl restart tara`.
+
+| Job | Env key | Default model | Other NSFW options on OpenRouter |
+|---|---|---|---|
+| Writes her chat messages and roleplay | `MODEL_TALK` | `sao10k/l3-stardust-70b` | `nousresearch/hermes-4-405b`, `gryphe/mythomax-l2-13b`, `mythologyai/steerable-hermes-3-70b`, `cognitivecomputations/dolphin-mixtral-8x22b` |
+| Understands your messages, plans her day | `MODEL_THINK` | `gryphe/mythomax-l2-13b` | `sao10k/l3-eureka-upscale`, `neverscale/neverdream-v2-7b`, `nousresearch/hermes-3-llama-3.1-405b` |
+| Talks on calls | `MODEL_CALL` | `neverscale/neverdream-v2-7b` | `sao10k/l3-lunaris-8b`, `gryphe/mythomist-7b` (small + fast for live calls) |
+| Backup if one fails | `MODEL_BACKUP` | `weaverai/weaver-llama-3.3-70b` | `nousresearch/hermes-4-70b`, `openrouter/alpha-blend` |
+| Photos | `MODEL_PHOTO` | `black-forest-labs/flux.1-kontext-pro` | see below — for intimate photos, use Hugging Face locally |
+
+Example `data/.env`:
+
+```bash
+OPENROUTER_API_KEY=sk-or-...
+MODEL_TALK=sao10k/l3-stardust-70b
+MODEL_THINK=gryphe/mythomax-l2-13b
+MODEL_CALL=neverscale/neverdream-v2-7b
+MODEL_BACKUP=weaverai/weaver-llama-3.3-70b
+MODEL_PHOTO=black-forest-labs/flux.1-kontext-pro
+```
+
+### Intimate photos (`NSFW_PHOTOS`)
+
+Set `NSFW_PHOTOS=1` in `.env` to let her send intimate/nude photos to you (one-to-one only). With it off, she refuses softly like before. The code path is wired and tested; what actually appears in the pictures depends on the image backend:
+
+- **Hosted image APIs block explicit content.** For real nudes, generate them yourself on the VPS from Hugging Face checkpoints: pick an uncensored SDXL or Flux checkpoint + character/LoRA adapters from https://huggingface.co (Civitai checkpoints are mirrored on HF), run [Stable Diffusion WebUI](https://github.com/AUTOMATIC1111/stable-diffusion-webui) or [ComfyUI](https://github.com/comfyanonymous/ComfyUI), and route `MODEL_PHOTO` to it (an OpenAI-compatible `/v1/images/generations` shim works with a small adapter in `tara/llm.py:picture`). Needs a GPU VPS (≥ 8 GB VRAM for SDXL). Keep the reference face in `data/photos` (`face.*`, `face_nsfw.*`) so she looks the same in every photo.
+- **No GPU?** Uncensored *text* models still do any kind of intimate roleplay in chat and calls (that part works out of the box with the defaults above); photos stay suggestive but clothed unless you add a local image model.
+
 ## Good to know
 
 - An automated Telegram user account carries some risk of a ban. Her memory is stored here, so it survives.
