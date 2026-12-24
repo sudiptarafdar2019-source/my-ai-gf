@@ -85,7 +85,12 @@ MODEL_BACKUP=weaverai/weaver-llama-3.3-70b
 MODEL_PHOTO=black-forest-labs/flux.1-kontext-pro
 ```
 
-Note: hosted image models (FLUX, SDXL via API) block explicit content. For NSFW/intimate photos you should generate them yourself on the VPS from Hugging Face checkpoints — pick an uncensored SDXL or Flux checkpoint plus character/LoRA adapters from https://huggingface.co (Civitai checkpoints mirror on HF), run [Stable Diffusion WebUI](https://github.com/AUTOMATIC1111/stable-diffusion-webui) or [ComfyUI](https://github.com/comfyanonymous/ComfyUI) behind its OpenAI-compatible API, and point `MODEL_PHOTO` at it. This needs a GPU VPS (≥ 8 GB VRAM for SDXL); keep the reference face image in `data/photos` so she looks the same in every photo. If your VPS has no GPU, an uncensored text model still handles intimate roleplay in chat and calls — just leave the photos clothed.
+### Intimate photos (`NSFW_PHOTOS`)
+
+Set `NSFW_PHOTOS=1` in `.env` to let her send intimate/nude photos to you (one-to-one only). With it off, she refuses softly like before. The code path is wired and tested; what actually appears in the pictures depends on the image backend:
+
+- **Hosted image APIs block explicit content.** For real nudes, generate them yourself on the VPS from Hugging Face checkpoints: pick an uncensored SDXL or Flux checkpoint + character/LoRA adapters from https://huggingface.co (Civitai checkpoints are mirrored on HF), run [Stable Diffusion WebUI](https://github.com/AUTOMATIC1111/stable-diffusion-webui) or [ComfyUI](https://github.com/comfyanonymous/ComfyUI), and route `MODEL_PHOTO` to it (an OpenAI-compatible `/v1/images/generations` shim works with a small adapter in `tara/llm.py:picture`). Needs a GPU VPS (≥ 8 GB VRAM for SDXL). Keep the reference face in `data/photos` (`face.*`, `face_nsfw.*`) so she looks the same in every photo.
+- **No GPU?** Uncensored *text* models still do any kind of intimate roleplay in chat and calls (that part works out of the box with the defaults above); photos stay suggestive but clothed unless you add a local image model.
 
 ## Good to know
 

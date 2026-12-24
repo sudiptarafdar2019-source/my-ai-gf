@@ -38,6 +38,7 @@ class Settings:
     # for uncensored photos run a local SDXL/Flux checkpoint with LoRAs on the VPS (e.g. Stable Diffusion WebUI
     # or ComfyUI) and point MODEL_PHOTO at it — see README.
     photos_per_day = int(env("PHOTOS_PER_DAY", "8"))   # 0 turns her photos off
+    nsfw_photos = env("NSFW_PHOTOS") == "1"   # 1 lets her send intimate photos to you (needs an NSFW image model)
     app_password = env("APP_PASSWORD")        # opens the web app
     public_url = env("PUBLIC_URL")            # set by install.sh
     version = env("TARA_VERSION", "dev")
