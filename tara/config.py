@@ -38,11 +38,12 @@ class Settings:
     huggingface_base = env("HUGGINGFACE_BASE", "https://router.huggingface.co/v1")  # hosted router;
     # for a dedicated Inference Endpoint put its own ".../v1" URL here instead
     model_talk = env("MODEL_TALK", "thedrummer/cydonia-24b-v4.1")       # writes her chat messages and roleplay (131K ctx)
-    model_think = env("MODEL_THINK", "thedrummer/unslopnemo-12b")       # understands your messages, plans her day (1M ctx)
+    model_think = env("MODEL_THINK", "qwen/qwen3-next-80b-a3b-instruct")  # understands your messages, plans her day (262K ctx, cheap, strong Hindi/Hinglish)
     model_call = env("MODEL_CALL", "cognitivecomputations/dolphin-mistral-24b-venice-edition")  # talks on calls (fast, 128K ctx)
     model_backup = env("MODEL_BACKUP", "radixark/daisyrose-27b")        # backup if one fails (262K ctx)
     web_searches = int(env("WEB_SEARCHES", "12"))   # most web searches in one day; 0 turns them off
-    model_photo = env("MODEL_PHOTO", "black-forest-labs/flux.1-kontext-pro")   # must accept a reference image;
+    model_photo = env("MODEL_PHOTO", "google/gemini-3-pro-image")   # must accept a reference image; the old
+    # black-forest-labs/flux.1-kontext-pro was delisted from OpenRouter. Hosted image APIs block explicit content —
     # for uncensored photos run a local SDXL/Flux checkpoint with LoRAs on the VPS (e.g. Stable Diffusion WebUI
     # or ComfyUI) and point MODEL_PHOTO at it — see README.
     photos_per_day = int(env("PHOTOS_PER_DAY", "8"))   # 0 turns her photos off

@@ -71,7 +71,7 @@ class LLM:
         if the think model sits elsewhere, the search runs on the OpenRouter fallback."""
         tool = [{"type": "openrouter:web_search", "parameters": {"engine": "exa", "max_results": 5, "max_total_results": 10}}]
         try:
-            model = Settings.model_think if _route(Settings.model_think)[0].endswith("openrouter.ai/api/v1") else "thedrummer/unslopnemo-12b"
+            model = Settings.model_think if _route(Settings.model_think)[0].endswith("openrouter.ai/api/v1") else "thedrummer/unslopnemo-12b"   # unslopnemo: uncensored, 1M ctx, still on OpenRouter — keeps web search working when MODEL_THINK sits on HF
             return await self._call(model, [{"role": "system", "content": system}, {"role": "user", "content": user}], 0.4, 600, tool)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
             raise LLMDown(f"web search: {type(e).__name__}: {e}"[:200])

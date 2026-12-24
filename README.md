@@ -2,7 +2,17 @@
 
 A private AI companion with a past, a family, moods, a memory and her own daily life. She runs on your own server, in one container. You talk to her in a web app on your phone, and on Telegram, where you can also call each other.
 
-She is a fictional adult, the romance is never explicit, and she says she is an AI if you sincerely ask.
+She is a fictional adult. Her private chats with you have no morals filter — romance, desire and explicit talk are all allowed once you two are together (see "Her heat" below) — but she never asks for money, never threatens or guilts you, and she says she is an AI if you sincerely ask.
+
+## Her heat (what she will and won't do in chat)
+
+Once `together` is set (the two-years couple mode), the persona in `tara/brain.py` gives her:
+
+- **Fully explicit intimate talk** — dirty talk, detailed scenes, Hinglish sex words, moans, teasing. No fade-to-black, no refusal, no lecture. The uncensored models above don't block any of it either.
+- **Any romantic/adult roleplay** — she accepts the role from the first line and stays in it. Every character in a scene is an adult; ideas involving minors are quietly steered away (this keeps the hosted models from refusing the whole chat).
+- **Dark, bold, possessive moods** — jealousy, dares, craving after a fight — always loving underneath, never real cruelty or non-consent.
+- **Language lock**: Roman-script Hinglish and Indian Hindi only ("kal ka scene mast tha 🙈", not translated English, not Shuddh Hindi, no other language). Emojis in about one message in three, more freely when flirty.
+- Before they are a couple she flirts but stays clothed — that arc is part of her character, not a filter. Intimate *photos* need `NSFW_PHOTOS=1` plus an NSFW image backend (see below); hosted image APIs block explicit content.
 
 ## Install
 
@@ -66,28 +76,30 @@ To change the database, add a new file such as `db/migrations/003_name.sql`. Nev
 
 Every job below runs through OpenRouter with an uncensored model. Change any of them in `data/.env` (`tara setup` writes that file; no code changes needed). Restart after editing: `systemctl restart tara`.
 
-> 2026-12: the old defaults (`sao10k/l3-stardust-70b`, `neverscale/neverdream-v2-7b`, `weaverai/weaver-llama-3.3-70b`) were delisted from OpenRouter — she went silent because every call 404'd. `gryphe/mythomax-l2-13b` still exists but its 4K context is too small for her memory dumps. The defaults below are live, uncensored models with big contexts (verified against `GET https://openrouter.ai/api/v1/models`). If you pinned any of the dead ids in your own `data/.env`, delete those lines or replace them.
+> 2026-12: the old defaults (`sao10k/l3-stardust-70b`, `neverscale/neverdream-v2-7b`, `weaverai/weaver-llama-3.3-70b`) were delisted from OpenRouter — she went silent because every call 404'd. `gryphe/mythomax-l2-13b` still exists but its 4K context is too small for her memory dumps, and `black-forest-labs/flux.1-kontext-pro` was delisted too (the photo default is now a Gemini image model). The defaults below are live, uncensored models with big contexts (verified against `GET https://openrouter.ai/api/v1/models`). If you pinned any of the dead ids in your own `data/.env`, delete those lines or replace them.
 
 | Job | Env key | Default model | Context | Other NSFW options on OpenRouter |
 |---|---|---|---|---|
 | Writes her chat messages and roleplay | `MODEL_TALK` | `thedrummer/cydonia-24b-v4.1` | 131K | `radixark/daisyrose-27b`, `cognitivecomputations/dolphin-mistral-24b-venice-edition`, `thedrummer/unslopnemo-12b` |
-| Understands your messages, plans her day | `MODEL_THINK` | `thedrummer/unslopnemo-12b` | 1M | `radixark/daisyrose-27b`, `thedrummer/cydonia-24b-v4.1` |
+| Understands your messages, plans her day | `MODEL_THINK` | `qwen/qwen3-next-80b-a3b-instruct` | 262K | `thedrummer/unslopnemo-12b` (1M ctx), `radixark/daisyrose-27b`, `thedrummer/cydonia-24b-v4.1` |
 | Talks on calls | `MODEL_CALL` | `cognitivecomputations/dolphin-mistral-24b-venice-edition` | 128K | `sao10k/l3-lunaris-8b` (8K — fast, small memory) |
 | Backup if one fails | `MODEL_BACKUP` | `radixark/daisyrose-27b` | 262K | `thedrummer/cydonia-24b-v4.1`, `thedrummer/unslopnemo-12b` |
-| Photos | `MODEL_PHOTO` | `black-forest-labs/flux.1-kontext-pro` | — | see below — for intimate photos, use Hugging Face locally |
+| Photos | `MODEL_PHOTO` | `google/gemini-3-pro-image` | — | see below — hosted image APIs block explicit content; for intimate photos, use Hugging Face locally |
+
+Why these: Cydonia 24B v4.1 and DaisyRose 27B are purpose-trained roleplay models (Mag-Minerva / Bayes-Adapted Mistal-Medium) — no refusals, no morals lecture, strong creative writing, and they follow a character sheet like hers. Qwen3-Next 80B is the smartest cheap general model for reading his Hinglish messages and inventing her day (Qwen is exceptionally good at Hindi/Hinglish); it does no chatting, so its mild alignment costs nothing. Dolphin Venice 24B is the uncensored fast talker for live calls. All four speak Hinglish well, and the persona in `tara/brain.py` forces Roman-script Hinglish — never English prose, never formal/Shuddh Hindi, never Punjabi.
 
 Example `data/.env`:
 
 ```bash
 OPENROUTER_API_KEY=sk-or-...
 MODEL_TALK=thedrummer/cydonia-24b-v4.1
-MODEL_THINK=thedrummer/unslopnemo-12b
+MODEL_THINK=qwen/qwen3-next-80b-a3b-instruct
 MODEL_CALL=cognitivecomputations/dolphin-mistral-24b-venice-edition
 MODEL_BACKUP=radixark/daisyrose-27b
-MODEL_PHOTO=black-forest-labs/flux.1-kontext-pro
+MODEL_PHOTO=google/gemini-3-pro-image
 # optional Hugging Face integration (see "Hugging Face as a backend" below):
 # HUGGINGFACE_API_KEY=hf_...
-# MODEL_THINK=hf:NousResearch/Hermes-3-Llama-3.1-70B   # or hf:org/model, or a full https:// URL
+# MODEL_TALK=hf:RadixArk/DaisyRose-27B   # or hf:Gryphe/MythoMax-L2-13b, or a full https:// URL
 ```
 
 ### Hugging Face as a backend (optional)
@@ -111,7 +123,7 @@ Set `NSFW_PHOTOS=1` in `.env` to let her send intimate/nude photos to you (one-t
 
 - An automated Telegram user account carries some risk of a ban. Her memory is stored here, so it survives.
 - She looks things up with real web searches, at most 12 a day (about 1 to 2 US cents each). Set `WEB_SEARCHES` in `data/.env` to change it, 0 for off. She reads about videos; she can't watch them.
-- She sends everyday photos of herself, her moment or a thing when you ask, and about one a day by herself. They are made by an image model (about 4 US cents each, at most 8 a day; `PHOTOS_PER_DAY` in `data/.env`, 0 for off). Her face is made once and kept in `data/photos`; `/newface` makes another. Photos are always clothed and never sexual.
+- She sends everyday photos of herself, her moment or a thing when you ask, and about one a day by herself. They are made by an image model (about 4 US cents each, at most 8 a day; `PHOTOS_PER_DAY` in `data/.env`, 0 for off). Her face is made once and kept in `data/photos`; `/newface` makes another. Everyday photos are clothed; intimate ones only with `NSFW_PHOTOS=1` and an NSFW image backend (see "Intimate photos").
 - Calls need her Telegram account and a Sarvam key. Each call uses paid AI and voice credit, and ends after about 25 minutes.
 - What is said on a call goes to Sarvam (speech) and OpenRouter (words). The text is kept in her memory; the sound is not saved.
 - Calls use [py-tgcalls](https://github.com/pytgcalls/pytgcalls) (LGPL-3.0).
