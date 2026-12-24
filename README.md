@@ -62,6 +62,31 @@ In the chat you can also type `/pause`, `/resume`, `/fast`, `/normal`, `/quiet 1
 
 To change the database, add a new file such as `db/migrations/003_name.sql`. Never edit one that has already been released.
 
+## Models (all NSFW-friendly — no Claude / ChatGPT guardrails)
+
+Every job below runs through OpenRouter with an uncensored model. Change any of them in `data/.env` (`tara setup` writes that file; no code changes needed). Restart after editing: `systemctl restart tara`.
+
+| Job | Env key | Default model | Other NSFW options on OpenRouter |
+|---|---|---|---|
+| Writes her chat messages and roleplay | `MODEL_TALK` | `sao10k/l3-stardust-70b` | `nousresearch/hermes-4-405b`, `gryphe/mythomax-l2-13b`, `mythologyai/steerable-hermes-3-70b`, `cognitivecomputations/dolphin-mixtral-8x22b` |
+| Understands your messages, plans her day | `MODEL_THINK` | `gryphe/mythomax-l2-13b` | `sao10k/l3-eureka-upscale`, `neverscale/neverdream-v2-7b`, `nousresearch/hermes-3-llama-3.1-405b` |
+| Talks on calls | `MODEL_CALL` | `neverscale/neverdream-v2-7b` | `sao10k/l3-lunaris-8b`, `gryphe/mythomist-7b` (small + fast for live calls) |
+| Backup if one fails | `MODEL_BACKUP` | `weaverai/weaver-llama-3.3-70b` | `nousresearch/hermes-4-70b`, `openrouter/alpha-blend` |
+| Photos | `MODEL_PHOTO` | `black-forest-labs/flux.1-kontext-pro` | see below — for intimate photos, use Hugging Face locally |
+
+Example `data/.env`:
+
+```bash
+OPENROUTER_API_KEY=sk-or-...
+MODEL_TALK=sao10k/l3-stardust-70b
+MODEL_THINK=gryphe/mythomax-l2-13b
+MODEL_CALL=neverscale/neverdream-v2-7b
+MODEL_BACKUP=weaverai/weaver-llama-3.3-70b
+MODEL_PHOTO=black-forest-labs/flux.1-kontext-pro
+```
+
+Note: hosted image models (FLUX, SDXL via API) block explicit content. For NSFW/intimate photos you should generate them yourself on the VPS from Hugging Face checkpoints — pick an uncensored SDXL or Flux checkpoint plus character/LoRA adapters from https://huggingface.co (Civitai checkpoints mirror on HF), run [Stable Diffusion WebUI](https://github.com/AUTOMATIC1111/stable-diffusion-webui) or [ComfyUI](https://github.com/comfyanonymous/ComfyUI) behind its OpenAI-compatible API, and point `MODEL_PHOTO` at it. This needs a GPU VPS (≥ 8 GB VRAM for SDXL); keep the reference face image in `data/photos` so she looks the same in every photo. If your VPS has no GPU, an uncensored text model still handles intimate roleplay in chat and calls — just leave the photos clothed.
+
 ## Good to know
 
 - An automated Telegram user account carries some risk of a ban. Her memory is stored here, so it survives.
