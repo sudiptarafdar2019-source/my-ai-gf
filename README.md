@@ -66,24 +66,39 @@ To change the database, add a new file such as `db/migrations/003_name.sql`. Nev
 
 Every job below runs through OpenRouter with an uncensored model. Change any of them in `data/.env` (`tara setup` writes that file; no code changes needed). Restart after editing: `systemctl restart tara`.
 
-| Job | Env key | Default model | Other NSFW options on OpenRouter |
-|---|---|---|---|
-| Writes her chat messages and roleplay | `MODEL_TALK` | `sao10k/l3-stardust-70b` | `nousresearch/hermes-4-405b`, `gryphe/mythomax-l2-13b`, `mythologyai/steerable-hermes-3-70b`, `cognitivecomputations/dolphin-mixtral-8x22b` |
-| Understands your messages, plans her day | `MODEL_THINK` | `gryphe/mythomax-l2-13b` | `sao10k/l3-eureka-upscale`, `neverscale/neverdream-v2-7b`, `nousresearch/hermes-3-llama-3.1-405b` |
-| Talks on calls | `MODEL_CALL` | `neverscale/neverdream-v2-7b` | `sao10k/l3-lunaris-8b`, `gryphe/mythomist-7b` (small + fast for live calls) |
-| Backup if one fails | `MODEL_BACKUP` | `weaverai/weaver-llama-3.3-70b` | `nousresearch/hermes-4-70b`, `openrouter/alpha-blend` |
-| Photos | `MODEL_PHOTO` | `black-forest-labs/flux.1-kontext-pro` | see below — for intimate photos, use Hugging Face locally |
+> 2026-12: the old defaults (`sao10k/l3-stardust-70b`, `neverscale/neverdream-v2-7b`, `weaverai/weaver-llama-3.3-70b`) were delisted from OpenRouter — she went silent because every call 404'd. `gryphe/mythomax-l2-13b` still exists but its 4K context is too small for her memory dumps. The defaults below are live, uncensored models with big contexts (verified against `GET https://openrouter.ai/api/v1/models`). If you pinned any of the dead ids in your own `data/.env`, delete those lines or replace them.
+
+| Job | Env key | Default model | Context | Other NSFW options on OpenRouter |
+|---|---|---|---|---|
+| Writes her chat messages and roleplay | `MODEL_TALK` | `thedrummer/cydonia-24b-v4.1` | 131K | `radixark/daisyrose-27b`, `cognitivecomputations/dolphin-mistral-24b-venice-edition`, `thedrummer/unslopnemo-12b` |
+| Understands your messages, plans her day | `MODEL_THINK` | `thedrummer/unslopnemo-12b` | 1M | `radixark/daisyrose-27b`, `thedrummer/cydonia-24b-v4.1` |
+| Talks on calls | `MODEL_CALL` | `cognitivecomputations/dolphin-mistral-24b-venice-edition` | 128K | `sao10k/l3-lunaris-8b` (8K — fast, small memory) |
+| Backup if one fails | `MODEL_BACKUP` | `radixark/daisyrose-27b` | 262K | `thedrummer/cydonia-24b-v4.1`, `thedrummer/unslopnemo-12b` |
+| Photos | `MODEL_PHOTO` | `black-forest-labs/flux.1-kontext-pro` | — | see below — for intimate photos, use Hugging Face locally |
 
 Example `data/.env`:
 
 ```bash
 OPENROUTER_API_KEY=sk-or-...
-MODEL_TALK=sao10k/l3-stardust-70b
-MODEL_THINK=gryphe/mythomax-l2-13b
-MODEL_CALL=neverscale/neverdream-v2-7b
-MODEL_BACKUP=weaverai/weaver-llama-3.3-70b
+MODEL_TALK=thedrummer/cydonia-24b-v4.1
+MODEL_THINK=thedrummer/unslopnemo-12b
+MODEL_CALL=cognitivecomputations/dolphin-mistral-24b-venice-edition
+MODEL_BACKUP=radixark/daisyrose-27b
 MODEL_PHOTO=black-forest-labs/flux.1-kontext-pro
+# optional Hugging Face integration (see "Hugging Face as a backend" below):
+# HUGGINGFACE_API_KEY=hf_...
+# MODEL_THINK=hf:NousResearch/Hermes-3-Llama-3.1-70B   # or hf:org/model, or a full https:// URL
 ```
+
+### Hugging Face as a backend (optional)
+
+Any `MODEL_*` can run on [Hugging Face Inference Providers](https://huggingface.co/docs/inference-providers) instead of OpenRouter — useful when a model you like isn't listed on OpenRouter, or when you host your own dedicated Inference Endpoint:
+
+1. Get a token at <https://huggingface.co/settings/tokens> (type: *Inference*, `hf_...`) and put it in `data/.env` as `HUGGINGFACE_API_KEY=hf_...` (`tara setup` also asks for it, optionally). Billing is your HF subscription/credits; there is no free tier for most providers.
+2. Point a model at it with the `hf:` prefix, e.g. `MODEL_TALK=hf:NousResearch/Hermes-3-Llama-3.1-70B`. Requests go to `https://router.huggingface.co/v1/chat/completions` (OpenAI-compatible); change the address with `HUGGINGFACE_BASE` if you use a dedicated endpoint (`https://<your-endpoint>.endpoints.huggingface.co/v1` — then send whatever model name, the endpoint ignores it).
+3. A plain `https://...` value works too and is sent to that server directly (e.g. a local vLLM/Ollama OpenAI shim: `MODEL_CALL=http://127.0.0.1:8000/v1#dummy-key`). Only the OpenRouter web-search tool stays on OpenRouter automatically.
+
+The routing lives in `tara/llm.py:_route`; nothing else needs to know where a model runs.
 
 ### Intimate photos (`NSFW_PHOTOS`)
 
