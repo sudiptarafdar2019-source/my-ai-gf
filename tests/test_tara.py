@@ -197,3 +197,49 @@ def test_real_client_request_shape(monkeypatch):
         return await l.json("talk", "s", "u"), cost
     r, cost = go(f())
     assert r == {"messages": ["hi"]} and cost == [0.002] and len(seen) == 2
+
+
+def test_huggingface_route_shape():
+    """hf: models go to the HF router with a plain system string and none of the OpenRouter extras."""
+    import httpx
+    from tara.config import Settings
+    from tara.llm import LLM
+    seen, hdrs = [], []
+    def handler(req):
+        assert req.url.host == "router.huggingface.co"
+        hdrs.append(dict(req.headers)); seen.append(json.loads(req.content))
+        return httpx.Response(200, json={"choices": [{"message": {"content": '{"messages":["hi"]}'}}]})
+    key = Settings.huggingface_key; Settings.huggingface_key = "hf_test"
+    talk = Settings.model_talk; Settings.model_talk = "hf:TheBloke/Fusion_1_DPO_pyg-34B-AWQ"
+    try:
+        async def f():
+            l = LLM(); l.http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+            return await l.json("talk", "sys", "usr")
+        r = go(f())
+    finally:
+        Settings.huggingface_key = key; Settings.model_talk = talk
+    assert r == {"messages": ["hi"]} and len(seen) == 1
+    b = seen[0]
+    assert "reasoning" not in b and "response_format" not in b and "usage" not in b   # HF rejects those
+    assert b["model"] == "TheBloke/Fusion_1_DPO_pyg-34B-AWQ"
+    m = {x["role"]: x for x in b["messages"]}
+    assert m["system"]["content"] == "sys"                       # plain string, no cache_control blocks
+    assert hdrs[0].get("authorization") == "Bearer hf_test"
+
+
+def test_huggingface_missing_key_is_llmdown():
+    """An hf: model without HUGGINGFACE_API_KEY fails fast with a clear message, not a silent 401 loop."""
+    import httpx
+    from tara.config import Settings
+    from tara.llm import LLM, LLMDown
+    key = Settings.huggingface_key; Settings.huggingface_key = ""
+    try:
+        async def f():
+            l = LLM()   # real (open) client, no transport mock -> must not even attempt the call
+            return await l._call("hf:Some/Model", [{"role": "user", "content": "u"}], 0.5, 100)
+        try:
+            go(f()); assert False, "expected LLMDown"
+        except LLMDown as e:
+            assert "HUGGINGFACE_API_KEY" in str(e)
+    finally:
+        Settings.huggingface_key = key
