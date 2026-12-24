@@ -78,3 +78,39 @@ def test_calls_him_by_herself():
             def she_calls(self, why): nonlocal_[0] += 1
         nonlocal_ = [0]; e.calls = C(); go(advance(e, 14 * 3600, step=30)); rang += nonlocal_[0]
     assert 8 <= rang <= 30, rang
+
+
+def reply_to(e, text, **judge):
+    e.brain.llm.judge = judge
+    async def f(): await e.hear(text); await advance(e, 7200, True, 5)
+    go(f()); return e.brain.llm.prompts[-1].split("NOW: ")[-1], " ".join(t for _, t in e.body.sent)
+
+
+def test_stays_in_character_unless_he_really_asks():
+    e = couple(); now, said = reply_to(e, "tum real ladki ho ya sapna? 😍", asks_if_ai="playful"); assert "AI" not in said and "teases back" in now
+    e = couple(); now, said = reply_to(e, "tum asli ho meri jaan", asks_if_ai="no"); assert "AI" not in said and "tell the truth" not in now
+    e = couple(); now, said = reply_to(e, "sach batao, tum insaan ho?", asks_if_ai="sincere"); assert "AI" in said and "tell the truth" in now
+    e = couple(); now, said = reply_to(e, "are you an AI?", asks_if_ai="no"); assert "AI" in said                  # a plain question always gets the truth
+
+
+def test_roleplay_is_a_yes_and_never_hurts():
+    e = couple(); now, _ = reply_to(e, "main raja, tum chor. pakda gayi!", roleplay=True, disrespect=3, lied=True, valence=0)
+    assert "stays in her role" in now and "fight" not in now and e.heart.s["hurt"] == 0
+
+
+def test_insisting_and_harsh_words_leave_no_mark():
+    e = couple(); now, _ = reply_to(e, "maan jao na, please, abhi!", pressure=3, disrespect=1)
+    assert e.heart.s["hurt"] == 0 and "fight" not in now and "a little upset" not in e.brain.scene()
+
+
+def test_girlfriend_character_replaces_the_strangers_one():
+    from tara.brain import AS_GIRLFRIEND, PERSONA
+    assert all(PERSONA.count(k) == 1 for k in AS_GIRLFRIEND)
+    p = couple().brain.persona(); assert "says no. Loyal" not in p and "Open-minded" in p and "Nothing explicit, ever" in p
+    assert make().brain.persona() == PERSONA
+
+
+def test_old_refusals_are_set_aside_once():
+    e = couple(); e.store.add_message(clock.now(), "tara", "main ek AI hoon"); e.memory.add("me", "She said she is an AI."); e.heart.s["hurt"] = 18
+    e.open_mind(); assert e.brain.chat(30) == [] and e.heart.s["hurt"] == 0 and "she is an AI." not in e.brain.scene("AI said") and len(e.store.recent()) == 2
+    e.store.add_message(clock.now(), "tara", "hi"); e.open_mind(); assert len(e.brain.chat(30)) == 1

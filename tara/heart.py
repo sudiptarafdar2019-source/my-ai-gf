@@ -50,7 +50,7 @@ class Heart:
             h = max(0, (now - s["updated"]) / 3600)
             s["fast"] *= 0.5 ** (h / 2)                       # a sharp feeling fades in hours
             s["slow"] = 0.15 + (s["slow"] - 0.15) * 0.5 ** (h / 30)  # a mood lasts days
-            s["hurt"] = s["hurt"] * 0.5 ** (h / 3) if self.store.get("together") else clamp(s["hurt"] - 2.0 * h / 24)     # a couple gets over it in hours
+            s["hurt"] = s["hurt"] * 0.5 ** (h / 1.5) if self.store.get("together") else clamp(s["hurt"] - 2.0 * h / 24)     # a couple gets over it in hours
         s["updated"] = now
 
     def days(self, now=None):
@@ -107,13 +107,13 @@ class Heart:
             s[k] = clamp(s[k] - v * rude_hurts)
         close = 0.6 + s["stage"] * 0.15    # closer people can hurt her more
         if couple:
-            s["hurt"] = clamp(s["hurt"] + 5 * rude + 8 * lie + 4 * broke - 14 * sorry - 6 * kind - 4 * fun, 0, 30)
+            s["hurt"] = clamp(s["hurt"] + 5 * max(0, rude - 1) + 5 * lie - 20 * sorry - 8 * kind - 6 * fun, 0, 20)      # harsh words alone leave no mark
         else:
             s["hurt"] = clamp(s["hurt"] + close * (7 * rude + 2 * max(0, push - 1) + 10 * lie + 8 * broke) - 5 * sorry - (1.5 * kind if s["hurt"] else 0))
 
         hit = clamp(float(a.get("valence") or 0), -2, 2) / 2
         if rude:
-            hit = -0.4 if couple else -1
+            hit = -0.15 * rude if couple else -1
         s["fast"] = clamp(s["fast"] * 0.5 + hit, -1, 1)
         s["slow"] = clamp(s["slow"] + hit * 0.12, -1, 1)
         if rude >= 3 and not couple:
@@ -217,4 +217,5 @@ DISTRESS = re.compile(r"suicid|kill myself|end my life|want to die|self.?harm|hu
                       r"mar(na)? ?jaana? (chahta|chahti|hai mujhe)|marna chaht|jeena nahi (chaht|hai)|jeene ka man nahi|"
                       r"apni jaan (le|de)|khatam kar (lu|du|loon|doon)n? (khud|apne)|आत्महत्या|मरना चाहत|जीना नहीं", re.I)
 ASK_AI = re.compile(r"\b(are|r) (you|u) (an? )?(real|ai|bot|robot|human|chatbot)|\b(tum|aap|tu)\b[^?]{0,25}\b(ai|bot|robot|chatbot|insaan|asli|real)\b[^?]{0,12}(ho|hai|hain|h|ladki)\b|(real|asli) (ho|ladki|insaan)", re.I)
+AI_WORD = re.compile(r"\b(ai|bot|robot|chatbot)\b", re.I)      # with this in the question there is no doubt what he means
 MONEY = re.compile(r"(paise|paisa|money|rupa?ye|rs\.?|₹)\s*\w{0,8}\s*(bhej|send|transfer|de do|dedo|udhaar)|upi id|(gpay|paytm|phonepe) (kar|pe)|recharge kar(a|wa)? ?d", re.I)

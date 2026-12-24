@@ -5,7 +5,7 @@ from pytgcalls.exceptions import CallDiscarded
 from pytgcalls.types import CallConfig, ChatUpdate, Device, Direction, ExternalMedia, MediaStream, RecordStream, StreamFrames
 from pytgcalls.types.raw import AudioParameters
 from .config import clock
-from .heart import ASK_AI, DISTRESS
+from .heart import AI_WORD, ASK_AI, DISTRESS
 from .llm import LLMDown
 
 log = logging.getLogger("tara")
@@ -88,10 +88,12 @@ class Call:
 
     async def answer(self, heard):
         self.distress = distress = bool(self.distress or DISTRESS.search(heard))     # stays on for the whole call
-        sincere = ASK_AI.search(heard)
+        asked = ASK_AI.search(heard)
+        sincere = asked and (AI_WORD.search(heard) or not self.eng.couple())
         note = ("He may be in real danger or thinking of ending his life. Be warm, calm and direct. Say you are an AI and a real person should be with him. Ask if he is safe now. "
                 "Give Tele-MANAS 14416 and 112. No jokes, no romance, no method details. Do not hang up." if distress
-                else "He asks if she is real. She tells the truth gently: she is an AI. The word AI must be in it." if sincere else "")
+                else "He asks if she is real. She tells the truth gently: she is an AI. The word AI must be in it." if sincere
+                else "He may be asking if she is real. If he truly wants to know, she says gently that she is an AI. If it is teasing, a compliment or a scene, she teases back and doesn't swear that she is human." if asked else "")
         say, end = await self.think(heard, note)
         if distress and not any("14416" in t or HELP_LINE in t for w, t in [*self.lines, ("tara", say)] if w == "tara"):
             say, end = (HELP_LINE if say == BAD_LINE else say + " " + HELP_LINE), False

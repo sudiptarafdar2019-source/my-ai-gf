@@ -48,6 +48,7 @@ async def run():
         eng.own_pace()
         eng.become_couple()
         eng.soft_heart()
+        eng.open_mind()
         if eng.t["pending"] and clock.now() >= eng.heart.s["away_until"]:      # after an update nobody waits on the old timing
             eng.t["open_at"] = min(eng.t["open_at"], clock.now() + 60)
     await serve(eng, hub)

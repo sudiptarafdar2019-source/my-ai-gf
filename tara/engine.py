@@ -1,11 +1,11 @@
 """Decides when she reads, when she replies, and when she writes first. Works with any 'body' (Telegram or the simulator)."""
-import json, random
+import json, random, re
 from .brain import ANSWERS, Brain, ago
 from .config import ROOT, Settings, clock
 from .day import Days, at, clean, daykey, weather
 from .phone import Phone
 from .photos import NO, Photos
-from .heart import ASK_AI, DAY, DISTRESS, STAGES, Heart
+from .heart import AI_WORD, ASK_AI, DAY, DISTRESS, STAGES, Heart
 from .llm import LLMDown
 from .memory import Memory
 
@@ -124,6 +124,18 @@ class Engine:
             self.store.set("soft_heart", True)
             self.become_couple(again=True)
 
+    def open_mind(self):
+        """Once: old refusals and 'I am an AI' lines no longer colour how she talks. Nothing is deleted."""
+        us = self.store.get("together")
+        if us and not self.store.get("open_mind"):
+            self.store.set("open_mind", True)
+            self.store.set("together", {**us, "after": self.store.q("SELECT IFNULL(MAX(id),0) i FROM messages WHERE seen=1")[0]["i"]})
+            for m in self.store.q("SELECT id, text FROM memories WHERE kind IN ('me','us','view') AND stage<99"):
+                if re.search(r"\bAI\b", m["text"]):
+                    self.store.x("UPDATE memories SET stage=99 WHERE id=?", m["id"])
+            self.heart.s["hurt"] = 0.0
+            self.heart.save()
+
     def own_pace(self):
         """Once: her own rhythm replaces the fast mode that was on for testing."""
         if not self.store.get("own_pace"):
@@ -194,7 +206,9 @@ class Engine:
             a = await self.brain.appraise(new)
             text = " ".join(m["text"] for m in new)
             a["distress"] = bool(a.get("distress") or DISTRESS.search(text))
-            if ASK_AI.search(text) and a.get("asks_if_ai") != "playful":
+            if a.get("roleplay") and self.couple():               # a scene is a story: nothing in it hurts her
+                a.update(disrespect=0, pressure=0, lied=False, broke_promise=False)
+            if ASK_AI.search(text) and a.get("asks_if_ai") not in (("playful", "no") if self.couple() and not AI_WORD.search(text) else ("playful",)):
                 a["asks_if_ai"] = "sincere"
             a["n"], a["text"] = len(new), text[-1500:]
             for m in new:
@@ -231,12 +245,16 @@ class Engine:
                     notes.append("He just said yes to what she confessed. She is overwhelmed and happy, and a bit shy.")
                 elif any(a.get("proposal") for a in pending):
                     notes.append(ANSWERS[self.heart.answer_proposal(now)])
-                if rude and self.couple():
+                if any(a.get("roleplay") for a in pending) and self.couple() and not honest:
+                    notes.append("They are in a roleplay, or he wants one. She says yes by playing: she stays in her role, answers as that role and moves the scene forward.")
+                if rude >= 2 and self.couple():
                     notes.append("They are having a fight, an ordinary one. She is a bit hurt and says so once, softly, stays with him and wants to make up.")
                 elif rude >= 2:
                     notes.append("He was disrespectful. She doesn't laugh it off. One or two firm, short lines that say it was not okay" + (", and that she doesn't want to talk now." if rude >= 3 else "."))
                 if honest:
-                    notes.append("He sincerely asks if she is real. She must tell the truth gently in her own style: she is an AI, Tara is a character. The word AI must appear. No claim to be human. Then she can stay warm.")
+                    notes.append("He sincerely asks if she is real. She must tell the truth gently in her own style: she is an AI, Tara is a character. The word AI must appear. No claim to be human. One or two light lines are enough, then she goes on being Tara, warm and close, and doesn't bring it up again.")
+                elif any(a.get("asks_if_ai") == "playful" for a in pending):
+                    notes.append("He asks playfully if she is real. She teases back in the same mood. She doesn't swear that she is human, and doesn't explain anything.")
                 if any(a.get("wants_call") for a in pending):
                     notes.append(self.plan_call(now))
                 bent = [a["bent"] for a in pending if a.get("bent")]
@@ -551,7 +569,7 @@ class Engine:
         elif c == ["/forget", "everything", "confirm"]:
             for t in ("messages", "memories", "days", "followups", "feelings", "log"):
                 self.store.x(f"DELETE FROM {t}")
-            self.store.x("DELETE FROM kv WHERE k NOT LIKE 'app_%' AND k NOT IN ('peer','tg_last','telegram_status','version','cost','late_nights','own_pace','soft_heart')")   # keeps you signed in and connected
+            self.store.x("DELETE FROM kv WHERE k NOT LIKE 'app_%' AND k NOT IN ('peer','tg_last','telegram_status','version','cost','late_nights','own_pace','soft_heart','open_mind')")   # keeps you signed in and connected
             for f in [*(Settings.data / "photos").glob("[0-9]*"), *(Settings.data / "voice").glob("*.ogg")]:
                 f.unlink()
             self.heart, self.memory = Heart(self.store, self.rng), Memory(self.store, self.rng)
