@@ -22,19 +22,24 @@ class TelegramBody:
 
     def __init__(self, client):
         self.c, self.peer, self.last_in, self.him, self.calls = client, None, 0, 0, None
-        self.taken, self.check = set(), None        # message ids already handled; check() looks for missed ones
+        self.taken, self.check, self.reads = set(), None, set()   # message ids handled; check() looks for missed ones; reads: already marked seen
 
     async def online(self, yes):
         await self.c(functions.account.UpdateStatusRequest(offline=not yes))
 
     async def open(self):
-        await self.online(True)
-        if self.last_in:
-            await self.c.send_read_acknowledge(self.peer, max_id=self.last_in)
+        """Marks his messages read right away (blue ticks), then waits a beat before her typing starts."""
+        await self.seen()
         await asyncio.sleep(1.5)
 
     async def wait(self, s):
         await asyncio.sleep(s)
+
+    async def seen(self):
+        """Marks his messages read the moment she opens the chat, before any typing or waiting. Once only."""
+        if self.last_in and self.last_in not in self.reads:
+            self.reads.add(self.last_in)
+            await self.c.send_read_acknowledge(self.peer, max_id=self.last_in)
 
     async def typing(self, s):
         async with self.c.action(self.peer, "typing"):

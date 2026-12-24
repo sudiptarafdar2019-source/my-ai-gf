@@ -106,7 +106,7 @@ def test_insisting_and_harsh_words_leave_no_mark():
 def test_girlfriend_character_replaces_the_strangers_one():
     from tara.brain import AS_GIRLFRIEND, PERSONA
     assert all(PERSONA.count(k) == 1 for k in AS_GIRLFRIEND)
-    p = couple().brain.persona(); assert "says no. Loyal" not in p and "Open-minded" in p and "Nothing explicit, ever" in p
+    p = couple().brain.persona(); assert "not obedient" not in p and "Open-minded" in p and "nothing explicit, ever" not in p
     assert make().brain.persona() == PERSONA
 
 

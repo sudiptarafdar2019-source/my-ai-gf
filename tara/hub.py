@@ -49,6 +49,12 @@ class Hub:
         self.online(True)
         await (self.try_telegram(self.body().open()) if self.body() else asyncio.sleep(1.2))
 
+    async def seen(self):
+        """Marks his messages read right away, so blue ticks don't wait for her typing to finish."""
+        b = self.body()
+        if b and hasattr(b, "seen"):
+            await self.try_telegram(b.seen())
+
     async def wait(self, s):
         await asyncio.sleep(s)
 
