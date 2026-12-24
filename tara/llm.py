@@ -41,11 +41,19 @@ class LLM:
         if not key and self.http.is_closed:      # tests swap in a mock transport and carry their own key
             raise LLMDown(f"No API key for {model}. Add OPENROUTER_API_KEY (or HUGGINGFACE_API_KEY for hf: models) to data/.env.")
         hdr = {"Authorization": f"Bearer {key}"} if key else {}   # mock transports in tests answer without one
+        hf = base.rstrip("/").endswith("router.huggingface.co/v1") or "huggingface.co" in base
+        if hf and not key and not self.http.is_closed:
+            raise LLMDown(f"No HUGGINGFACE_API_KEY for {model}. Add it to data/.env.")
         effort = "low" if model in (Settings.model_talk, Settings.model_call) else "none"   # without this, some models spend every token on thinking
         body = {"model": sent, "messages": messages, "temperature": temperature, "max_tokens": max_tokens + 1200,
                 "response_format": {"type": "json_object"}, "usage": {"include": True}, "reasoning": {"effort": effort}}
         if tools:
             body["tools"] = tools
+        if hf:                        # HF's router rejects those extras outright — don't send them there.
+            # No response_format either: many chat templates break with forced-JSON grammars and reply in
+            # other languages or refuse; parse_json + the retry loop in json() handle stragglers instead.
+            for k in ("reasoning", "response_format", "usage"):
+                body.pop(k)
         url = base + "/chat/completions"
         r = await self.http.post(url, json=body, headers=hdr)
         if r.status_code == 400:      # this model/provider doesn't accept one of the options
@@ -79,14 +87,22 @@ class LLM:
     async def json(self, role, system, user, temperature=0.9, max_tokens=1500):
         first = {"talk": Settings.model_talk, "call": Settings.model_call}.get(role, Settings.model_think)
         # The long, unchanging system text goes first so providers can cache it.
-        msgs = [{"role": "system", "content": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]},
-                {"role": "user", "content": user}]
+        base, _, _ = _route(first)
+        if base.rstrip("/").endswith("router.huggingface.co/v1") or "huggingface.co" in base:
+            # HF's router only takes plain-string system content; the Anthropic-style cache blocks 400 there.
+            msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        else:
+            # The long, unchanging system text goes first so providers can cache it.
+            msgs = [{"role": "system", "content": [{"type": "text", "text": system, "cache_control": {"type": "ephemeral"}}]},
+                    {"role": "user", "content": user}]
         err = None
         for model in (first, first, Settings.model_backup):
             try:
                 return await self._call(model, msgs, temperature, max_tokens)
             except LLMDown:
-                raise
+                if model == first:      # one retry on the same route before falling back
+                    continue
+                raise                   # backup route down too: she simply replies later
             except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as e:
                 err = e
                 await asyncio.sleep(1.5)
