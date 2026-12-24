@@ -25,14 +25,22 @@ def env(name, default=""):
     return os.environ.get(name, "") or default
 
 
-# Defaults are NSFW-friendly models on OpenRouter (no Claude / GPT guardrails).
-# Every one can be swapped in data/.env without touching the code.
+# Defaults are NSFW-friendly models that exist on OpenRouter today (checked against
+# https://openrouter.ai/api/v1/models, 2026-12-24). The old defaults — sao10k/l3-stardust-70b,
+# neverscale/neverdream-v2-7b, weaverai/weaver-llama-3.3-70b — were delisted, which is why she
+# stopped answering; gryphe/mythomax-l2-13b still exists but only has a 4K context, too small
+# for what you send her. Every one can be swapped in data/.env without touching the code.
+# A model id may also point at Hugging Face Inference: "hf:org/model" or an explicit
+# "https://..." URL — see tara/llm.py:_route.
 class Settings:
     openrouter_key = env("OPENROUTER_API_KEY")
-    model_talk = env("MODEL_TALK", "sao10k/l3-stardust-70b")            # writes her chat messages and roleplay
-    model_think = env("MODEL_THINK", "gryphe/mythomax-l2-13b")          # understands your messages, plans her day
-    model_call = env("MODEL_CALL", "neverscale/neverdream-v2-7b")       # talks on calls (needs to be fast)
-    model_backup = env("MODEL_BACKUP", "weaverai/weaver-llama-3.3-70b")  # backup if one fails
+    huggingface_key = env("HUGGINGFACE_API_KEY")   # optional; lets MODEL_* use "hf:org/model" ids
+    huggingface_base = env("HUGGINGFACE_BASE", "https://router.huggingface.co/v1")  # hosted router;
+    # for a dedicated Inference Endpoint put its own ".../v1" URL here instead
+    model_talk = env("MODEL_TALK", "thedrummer/cydonia-24b-v4.1")       # writes her chat messages and roleplay (131K ctx)
+    model_think = env("MODEL_THINK", "thedrummer/unslopnemo-12b")       # understands your messages, plans her day (1M ctx)
+    model_call = env("MODEL_CALL", "cognitivecomputations/dolphin-mistral-24b-venice-edition")  # talks on calls (fast, 128K ctx)
+    model_backup = env("MODEL_BACKUP", "radixark/daisyrose-27b")        # backup if one fails (262K ctx)
     web_searches = int(env("WEB_SEARCHES", "12"))   # most web searches in one day; 0 turns them off
     model_photo = env("MODEL_PHOTO", "black-forest-labs/flux.1-kontext-pro")   # must accept a reference image;
     # for uncensored photos run a local SDXL/Flux checkpoint with LoRAs on the VPS (e.g. Stable Diffusion WebUI

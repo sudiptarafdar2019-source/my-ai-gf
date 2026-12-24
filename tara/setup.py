@@ -5,6 +5,7 @@ from .config import Settings
 PATH = Settings.data / ".env"
 MAIN = [
     ("OPENROUTER_API_KEY", "OpenRouter key (starts with sk-or-)", True, r"sk-or-\S+", True),
+    ("HUGGINGFACE_API_KEY", "Hugging Face token (hf-...), only if a MODEL_* uses hf: — Enter skips", True, r"hf-\S+", False),
     ("APP_PASSWORD", "Choose a password for the web app (10 or more letters or numbers, no spaces)", True, r"[^\s\"'#=]{10,100}", True),
     ("HIS_NAME", "Your first name", False, r"[^\"'#=]{1,40}", True),
     ("SARVAM_API_KEY", "Sarvam key, for calls and Hindi voice notes (optional)", True, r"\S+", False),

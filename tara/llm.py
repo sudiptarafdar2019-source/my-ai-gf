@@ -1,4 +1,5 @@
-"""OpenRouter client. Every call returns parsed JSON, or raises LLMDown so she simply replies later."""
+"""LLM client. OpenRouter by default; any MODEL_* may also point at Hugging Face Inference.
+Every call returns parsed JSON, or raises LLMDown so she simply replies later."""
 import asyncio, base64, json, re
 import httpx
 from .config import Settings
@@ -16,30 +17,48 @@ def parse_json(text):
     return json.loads(text[i:j + 1], strict=False)
 
 
+def _route(model):
+    """Where a model id lives. Returns (base_url, api_key, sent_id).
+    "hf:org/model"            -> Hugging Face (Settings.huggingface_base, HF key)
+    "https://...  /v1"        -> that server directly (OpenAI-compatible), keyed by its host
+    anything else             -> OpenRouter as before"""
+    if model.startswith("hf:"):
+        return Settings.huggingface_base.rstrip("/"), Settings.huggingface_key, model[3:]
+    if model.startswith("http"):
+        base = model.split("#", 1)[0].rstrip("/")     # "url#key" carries a per-server key
+        key = model.split("#", 1)[1] if "#" in model else (Settings.huggingface_key if "huggingface.co" in base else Settings.openrouter_key)
+        return base, key, base.split("/models/")[-1].split("/")[0] if "/models/" in base else ""
+    return "https://openrouter.ai/api/v1", Settings.openrouter_key, model
+
+
 class LLM:
     def __init__(self, on_cost=None):
-        self.http = httpx.AsyncClient(timeout=90, headers={"Authorization": f"Bearer {Settings.openrouter_key}", "X-Title": "Tara"})
+        self.http = httpx.AsyncClient(timeout=90, headers={"X-Title": "Tara"})   # a real client: not closed
         self.on_cost = on_cost or (lambda usd: None)
 
     async def _call(self, model, messages, temperature, max_tokens, tools=None):
+        base, key, sent = _route(model)
+        if not key and self.http.is_closed:      # tests swap in a mock transport and carry their own key
+            raise LLMDown(f"No API key for {model}. Add OPENROUTER_API_KEY (or HUGGINGFACE_API_KEY for hf: models) to data/.env.")
+        hdr = {"Authorization": f"Bearer {key}"} if key else {}   # mock transports in tests answer without one
         effort = "low" if model in (Settings.model_talk, Settings.model_call) else "none"   # without this, some models spend every token on thinking
-        body = {"model": model, "messages": messages, "temperature": temperature, "max_tokens": max_tokens + 1200,
+        body = {"model": sent, "messages": messages, "temperature": temperature, "max_tokens": max_tokens + 1200,
                 "response_format": {"type": "json_object"}, "usage": {"include": True}, "reasoning": {"effort": effort}}
         if tools:
             body["tools"] = tools
-        url = "https://openrouter.ai/api/v1/chat/completions"
-        r = await self.http.post(url, json=body)
-        if r.status_code == 400:      # this model doesn't accept one of the options
-            for k in ("reasoning", "response_format", "temperature"):
+        url = base + "/chat/completions"
+        r = await self.http.post(url, json=body, headers=hdr)
+        if r.status_code == 400:      # this model/provider doesn't accept one of the options
+            for k in ("reasoning", "response_format", "temperature", "usage"):
                 body.pop(k)
-            r = await self.http.post(url, json=body)
+            r = await self.http.post(url, json=body, headers=hdr)
         if r.status_code in (401, 402):
-            raise LLMDown(f"OpenRouter refused: {r.status_code}. Check the key and the credit balance.")
+            raise LLMDown(f"{base.split('//')[-1].split('/')[0]} refused: {r.status_code}. Check the key and the credit balance.")
         r.raise_for_status()
         d = r.json()
         if "choices" not in d:
             raise ValueError(str(d.get("error", d))[:200])
-        self.on_cost(float((d.get("usage") or {}).get("cost") or 0))
+        self.on_cost(float((d.get("usage") or {}).get("cost") or 0))   # only OpenRouter reports cost; HF bills your account directly
         m = d["choices"][0]["message"]
         out = parse_json(m["content"])
         if tools:                     # keep a link only if the search really returned it
@@ -48,10 +67,12 @@ class LLM:
         return out
 
     async def web(self, system, user):
-        """One question answered from a real web search."""
+        """One question answered from a real web search. Needs OpenRouter (its web_search tool);
+        if the think model sits elsewhere, the search runs on the OpenRouter fallback."""
         tool = [{"type": "openrouter:web_search", "parameters": {"engine": "exa", "max_results": 5, "max_total_results": 10}}]
         try:
-            return await self._call(Settings.model_think, [{"role": "system", "content": system}, {"role": "user", "content": user}], 0.4, 600, tool)
+            model = Settings.model_think if _route(Settings.model_think)[0].endswith("openrouter.ai/api/v1") else "thedrummer/unslopnemo-12b"
+            return await self._call(model, [{"role": "system", "content": system}, {"role": "user", "content": user}], 0.4, 600, tool)
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
             raise LLMDown(f"web search: {type(e).__name__}: {e}"[:200])
 
@@ -73,18 +94,33 @@ class LLM:
 
     async def picture(self, prompt, reference=None):
         """Makes one image. Returns its bytes and file ending."""
-        body = {"model": Settings.model_photo, "prompt": prompt, "aspect_ratio": "4:5", "resolution": "1K"}
-        if reference:
-            kind = "png" if reference[:4] == b"\x89PNG" else "webp" if reference[:4] == b"RIFF" else "jpeg"
-            body["input_references"] = [{"type": "image_url", "image_url": {"url": f"data:image/{kind};base64," + base64.b64encode(reference).decode()}}]
+        base, key, sent = _route(Settings.model_photo)
+        if not key and self.http.is_closed:      # same test allowance as in _call
+            raise LLMDown(f"No API key for {Settings.model_photo}. Add OPENROUTER_API_KEY (or HUGGINGFACE_API_KEY) to data/.env.")
+        hdr = {"Authorization": f"Bearer {key}"} if key else {}
+        if base.endswith("openrouter.ai/api/v1"):     # OpenRouter's images API
+            body = {"model": sent, "prompt": prompt, "aspect_ratio": "4:5", "resolution": "1K"}
+            if reference:
+                kind = "png" if reference[:4] == b"\x89PNG" else "webp" if reference[:4] == b"RIFF" else "jpeg"
+                body["input_references"] = [{"type": "image_url", "image_url": {"url": f"data:image/{kind};base64," + base64.b64encode(reference).decode()}}]
+            url = base + "/images"
+        else:                                          # any other OpenAI-compatible server (a local SDXL/Flux shim, an HF endpoint)
+            body = {"model": sent, "prompt": prompt, "n": 1, "size": "768x960", "response_format": "b64_json"}
+            if reference:                              # img2img / edit, when that server takes an image
+                body["image"] = base64.b64encode(reference).decode()
+            url = base + "/images/generations"
         try:
-            r = await self.http.post("https://openrouter.ai/api/v1/images", json=body, timeout=120)
+            r = await self.http.post(url, json=body, headers=hdr, timeout=120)
             if r.status_code >= 400:
-                raise LLMDown(f"photo: OpenRouter said {r.status_code}: {r.text[:120]}")
+                raise LLMDown(f"photo: {base.split('//')[-1].split('/')[0]} said {r.status_code}: {r.text[:120]}")
             d = r.json()
             self.on_cost(float((d.get("usage") or {}).get("cost") or 0))
-            data = base64.b64decode(d["data"][0]["b64_json"])
-            return data, {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[d["data"][0].get("media_type") or "image/png"]
+            item = (d.get("data") or [{}])[0]
+            raw = item.get("b64_json") or ""
+            if not raw and item.get("url"):           # some servers return a URL instead of bytes
+                raw = base64.b64encode((await self.http.get(item["url"], headers=hdr)).content).decode()
+            data = base64.b64decode(raw)
+            return data, {"image/png": "png", "image/jpeg": "jpg", "image/webp": "webp"}[item.get("media_type") or "image/png"]
         except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, AttributeError) as e:
             raise LLMDown(f"photo: {type(e).__name__}: {e}"[:200])
 
