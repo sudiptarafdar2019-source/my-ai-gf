@@ -1,11 +1,33 @@
 """Asks for the keys on the server itself, so they never pass through a chat or a repository."""
 import getpass, os, re, sys
+import httpx
 from .config import Settings
 
 PATH = Settings.data / ".env"
+
+
+def _hf_ok(token):
+    """Checks the token against huggingface.co. Returns None when there's no network
+    to talk to HF, in which case we fall back to accepting any well-formed token."""
+    try:
+        r = httpx.get("https://huggingface.co/api/whoami-v2",
+                      headers={"Authorization": f"Bearer {token}"}, timeout=10, follow_redirects=True)
+    except Exception:
+        return None
+    if r.status_code == 200:
+        try:
+            return bool(r.json().get("name"))
+        except Exception:
+            return True
+    return False                                   # 401 and friends: bad token
+
+
 MAIN = [
     ("OPENROUTER_API_KEY", "OpenRouter key (starts with sk-or-)", True, r"sk-or-\S+", True),
-    ("HUGGINGFACE_API_KEY", "Hugging Face token (hf-...), only if a MODEL_* uses hf: — Enter skips", True, r"hf-\S+", False),
+    # HF Inference tokens start with "hf_" (older ones "api_"). Fine-grained tokens are also
+    # accepted; whoami can't see their scopes, so the real check is the first model call.
+    ("HUGGINGFACE_API_KEY", "Hugging Face token (hf_...), only if a MODEL_* uses hf: — Enter skips",
+     True, r"(hf_|api_)[A-Za-z0-9]+", False),
     ("APP_PASSWORD", "Choose a password for the web app (10 or more letters or numbers, no spaces)", True, r"[^\s\"'#=]{10,100}", True),
     ("HIS_NAME", "Your first name", False, r"[^\"'#=]{1,40}", True),
     ("SARVAM_API_KEY", "Sarvam key, for calls and Hindi voice notes (optional)", True, r"\S+", False),
@@ -49,6 +71,12 @@ def ask(questions, only_missing=False):
                 v = old or ""
                 break
             if re.fullmatch(rule, v):
+                if key == "HUGGINGFACE_API_KEY":
+                    ok = _hf_ok(v)                 # None = can't reach HF, take it on trust
+                    if ok is False:
+                        print("  Hugging Face says that token isn't valid. Make sure it's an"
+                              " Inference token (starts with hf_), then try again or press Enter to skip.")
+                        continue
                 break
             print("  That doesn't look right, please try again.")
         values[key] = v
